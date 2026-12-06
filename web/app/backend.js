@@ -1,7 +1,7 @@
 // Backend UJI LOKAL (tanpa Firebase). Data disimpan di localStorage browser ini saja.
 // Saat build aplikasi, file ini diganti backend Firebase (src/backend-firebase.js).
 (function () {
-  var KEY = 'sts-mock-v4';
+  var KEY = 'sts-mock-v5';
   var mem = null;
   function seed() {
     var t = Date.now();
@@ -18,10 +18,12 @@
           { id: 'STS10-00042651', label: 'STS10-00042651', invoice: 'STS10-0004265', tanggal: '2026-11-20', noPo: 'PONB000130', tipe: 'LSLV0015G100C-4EONN', deskripsi: '1.5 kW 2 HP 3 Phase 380V~460V Built-in Potensio Meter & Dynamic Braking Unit', qty: 2, serials: ['55026609107', '55026609108'] },
         ],
         DR0054: [
-          { id: 'STS10-00041102', label: 'STS10-00041102', invoice: 'STS10-0004110', tanggal: '2026-09-14', noPo: 'PO-2209', tipe: 'SV0110iS7-4', deskripsi: '11 kW 15 HP 3 Phase 380V~480V', qty: 1, serials: ['550A7781B10'] },
+          { id: 'STS10-00041102', label: 'STS10-00041102', marketing: 'T2', invoice: 'STS10-0004110', tanggal: '2026-09-14', noPo: 'PO-2209', tipe: 'SV0110iS7-4', deskripsi: '11 kW 15 HP 3 Phase 380V~480V', qty: 1, serials: ['550A7781B10'] },
         ],
       },
       // harga satuan per LABEL (hanya terlihat staf)
+      // kode MARKETING per LABEL (kolom MARKETING sheet PJ LS)
+      mk: { 'STS10-00042901': 'T1', 'STS10-00042902': 'T1', 'STS10-00042651': 'OMP', 'STS10-00041102': 'T2' },
       harga: { 'STS10-00042901': 35000000, 'STS10-00042902': 7750000, 'STS10-00042651': 5200000, 'STS10-00041102': 9100000 },
       akses: [], perbaikan: [], penawaran: [],
       // contoh sebagian tipe dari sheet UNIT LS
@@ -125,22 +127,25 @@
       var d = load(); d.penawaran = d.penawaran.filter(function (x) { return x.id !== id; }); save(); return wait();
     },
     staf: function () { var u = cur(); return wait(u && u.role ? u.role : null); },
+    kodeSaya: function () { var u = cur(); return wait((u && u.kode) || []); },
+    _boleh: function (label) { var u = cur(), d = load(); return !u || u.role !== 'sales' || (u.kode || []).indexOf(d.mk[label]) >= 0; },
     cariPenjualan: function (teks) {
-      var d = load(), t = String(teks || '').trim(), U = t.toUpperCase(), sn = U.replace(/[^A-Z0-9]/g, ''), out = [];
+      var self = this, d = load(), t = String(teks || '').trim(), U = t.toUpperCase(), sn = U.replace(/[^A-Z0-9]/g, ''), out = [];
       if (!t) return wait([]);
       Object.keys(d.penjualan).forEach(function (cid) {
         var nama = (d.customers[cid] || {}).nama || '';
         d.penjualan[cid].forEach(function (p) {
           var hit = cid === U.replace(/\s+/g, '') || p.invoice === U || p.noPo === t || p.tipe === t || (nama && nama.indexOf(U) === 0) || (sn && (p.serials || []).indexOf(sn) >= 0);
-          if (hit) out.push(Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }));
+          if (hit && self._boleh(p.label)) out.push(Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }));
         });
       });
       return wait(out);
     },
     ringkasanCustomer: function () {
-      var d = load(), out = [];
+      var self = this, d = load(), out = [];
       Object.keys(d.penjualan).forEach(function (cid) {
-        var ps = d.penjualan[cid], akhir = '';
+        var ps = d.penjualan[cid].filter(function (p) { return self._boleh(p.label); }), akhir = '';
+        if (!ps.length) return;
         ps.forEach(function (p) { if (p.tanggal > akhir) akhir = p.tanggal; });
         out.push({ id: cid, nama: (d.customers[cid] || {}).nama || '', n: ps.length, akhir: akhir });
       });
@@ -148,12 +153,14 @@
     },
     indeksSerial: function () {
       var d = load(), out = [];
-      Object.keys(d.penjualan).forEach(function (cid) { d.penjualan[cid].forEach(function (p) { (p.serials || []).forEach(function (sn) { out.push({ sn: sn, tipe: p.tipe, cid: cid }); }); }); });
+      var self = this;
+      Object.keys(d.penjualan).forEach(function (cid) { d.penjualan[cid].filter(function (p) { return self._boleh(p.label); }).forEach(function (p) { (p.serials || []).forEach(function (sn) { out.push({ sn: sn, tipe: p.tipe, cid: cid }); }); }); });
       return wait(out);
     },
     penjualanCustomer: function (cid) {
       var d = load(), nama = (d.customers[cid] || {}).nama || '';
-      return wait((d.penjualan[cid] || []).map(function (p) { return Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }); }));
+      var self = this;
+      return wait((d.penjualan[cid] || []).filter(function (p) { return self._boleh(p.label); }).map(function (p) { return Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }); }));
     },
     updatePerbaikan: function (no, patch, riwayat) {
       var d = load();
@@ -169,8 +176,33 @@
     lampiran: function (no) { var d = load(); return wait((d.lampiran || {})[no] || null); },
     semuaPerbaikan: function () { return wait(load().perbaikan.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
     semuaPenawaran: function () { return wait(load().penawaran.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
+    daftarStaf: function () {
+      var d = load(), out = [];
+      Object.keys(d.users).forEach(function (k) { var u = d.users[k]; if (u.role) out.push({ id: k, role: u.role, kode: u.kode || [], email: u.email, nama: (u.profil || {}).nama }); });
+      return wait(out);
+    },
+    cariAkun: function (email) {
+      var d = load(), e = String(email || '').trim().toLowerCase();
+      for (var k in d.users) if (d.users[k].email === e) return wait({ uid: k, email: d.users[k].email, nama: (d.users[k].profil || {}).nama || '' });
+      return wait(null);
+    },
+    simpanStaf: function (uid, data) { var u = load().users[uid]; if (u) { u.role = data.role; u.kode = data.kode || []; save(); } return wait(); },
+    hapusStaf: function (uid) { var u = load().users[uid]; if (u) { delete u.role; delete u.kode; save(); } return wait(); },
+    kodeMarketing: function () {
+      var d = load(), n = {};
+      Object.keys(d.mk).forEach(function (l) { n[d.mk[l]] = (n[d.mk[l]] || 0) + 1; });
+      return wait(Object.keys(n).sort().map(function (k) { return { kode: k, n: n[k] }; }));
+    },
+    pengaturan: function () { return wait(Object.assign({}, load().pengaturan || {})); },
+    simpanPengaturan: function (p) { var d = load(); d.pengaturan = Object.assign(d.pengaturan || {}, p); save(); return wait(); },
+    kirimHargaPenawaran: function (id, data) {
+      var d = load(); d.penawaran.forEach(function (x) { if (x.id === id) { Object.assign(x, data); x.diubah = Date.now(); } }); save(); return wait();
+    },
+    ubahPenawaran: function (id, items, catatan) {
+      var d = load(); d.penawaran.forEach(function (x) { if (x.id === id && x.status === 'Diajukan') { x.items = items; x.catatan = catatan; x.diubah = Date.now(); } }); save(); return wait();
+    },
     // khusus uji: jadikan akun yang sedang masuk sebagai staf (null = kembali pelanggan)
-    _ujiJadiStaf: function (role) { var u = cur(); if (u) { u.role = role === null ? null : (role || 'pemilik'); save(); } },
+    _ujiJadiStaf: function (role, kode) { var u = cur(); if (u) { u.role = role === null ? null : (role || 'pemilik'); u.kode = kode || []; save(); } },
     hapusAkun: function (pass) {
       var d = load(), u = cur();
       if (u.pass !== pass) return fail('Email atau password salah.');

@@ -67,6 +67,7 @@ function bacaSheet_() {
     if (i < 0) throw new Error('Kolom "' + KOLOM[k] + '" tidak ditemukan di baris 1 sheet ' + NAMA_SHEET + '.');
     idx[k] = i;
   });
+  idx.marketing = head.indexOf('MARKETING'); // opsional: kode sales (T1, T2, OMP, ...)
   return parseBaris_(values.slice(1), idx, tz);
 }
 
@@ -97,6 +98,7 @@ function parseBaris_(rows, idx, tz) {
         serials: serials_(r[idx.serial]),
       },
       harga: angka_(r[idx.harga]),
+      mk: idx.marketing >= 0 ? kodeMarketing_(r[idx.marketing]) : '',
     };
     var nama = teks_(r[idx.nama]);
     if (nama) cust[cid] = nama; // baris terbawah (terbaru) menang
@@ -104,6 +106,8 @@ function parseBaris_(rows, idx, tz) {
   return { jual: jual, cust: cust, lewat: lewat };
 }
 
+/** Kode marketing: huruf besar, hanya huruf/angka (contoh "t1 " -> "T1"). */
+function kodeMarketing_(v) { return teks_(v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
 function teks_(v) { return v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); }
 function angka_(v) {
   if (typeof v === 'number') return v;
@@ -185,46 +189,63 @@ function cekData() {
   Logger.log('Sheet unit: "' + u.sheet + '". Unit (STATUS_UNIT Yes): ' + u.tipe.length + ', dilewati: ' + JSON.stringify(u.lewat) + ', contoh: ' + u.tipe.slice(0, 5).join(' | '));
 }
 
-// ---------------------------------------------------------------- ringkasan customer untuk staf
-/** Satu dokumen ringkasan/customer: daftar semua customer (ID, nama, jumlah baris, tanggal terakhir). 1 kali baca di aplikasi staf. */
+// ---------------------------------------------------------------- ringkasan untuk staf
+/**
+ * ringkasan/customer dan ringkasan/serial: semua data (pemilik, repair).
+ * ringkasan/customer_{KODE} dan ringkasan/serial_{KODE}: per kode marketing (sales).
+ * ringkasan/kode: daftar kode marketing + jumlah baris (untuk menu Pengaturan staf).
+ * Masing-masing 1 dokumen (1 kali baca di aplikasi), dikirim hanya bila berubah.
+ */
 function sinkronRingkasan_(d) {
+  var semua = Object.keys(d.jual), perKode = {};
+  semua.forEach(function (id) { var mk = d.jual[id].mk; if (mk) (perKode[mk] = perKode[mk] || []).push(id); });
+  var kodes = Object.keys(perKode).sort();
+  var p = PropertiesService.getScriptProperties(), n = 0;
+  n += tulisRingkasan_(p, 'customer', daftarCustomer_(d, semua));
+  n += tulisRingkasan_(p, 'serial', daftarSerial_(d, semua));
+  kodes.forEach(function (k) {
+    n += tulisRingkasan_(p, 'customer_' + k, daftarCustomer_(d, perKode[k]));
+    n += tulisRingkasan_(p, 'serial_' + k, daftarSerial_(d, perKode[k]));
+  });
+  n += tulisRingkasan_(p, 'kode', kodes.map(function (k) { return { kode: k, n: perKode[k].length }; }));
+  // kode yang sudah tidak dipakai: hapus dokumennya
+  var lama = (p.getProperty('kode_list') || '').split(',').filter(String), hapus = [];
+  lama.forEach(function (k) { if (!perKode[k]) { hapus.push({ delete: DOCROOT + '/ringkasan/customer_' + k }, { delete: DOCROOT + '/ringkasan/serial_' + k }); p.deleteProperty('rk_customer_' + k); p.deleteProperty('rk_serial_' + k); } });
+  if (hapus.length) commit_(hapus);
+  p.setProperty('kode_list', kodes.join(','));
+  Logger.log('Ringkasan: ' + n + ' dokumen diperbarui. Kode marketing: ' + (kodes.join(', ') || '(kolom MARKETING kosong / tidak ada)'));
+}
+function daftarCustomer_(d, ids) {
   var per = {};
-  Object.keys(d.jual).forEach(function (id) {
+  ids.forEach(function (id) {
     var j = d.jual[id], c = per[j.cid] || (per[j.cid] = { id: j.cid, nama: d.cust[j.cid] || '', n: 0, akhir: '' });
     c.n++;
     if (j.data.tanggal > c.akhir) c.akhir = j.data.tanggal;
   });
-  var daftar = Object.keys(per).map(function (k) { return per[k]; })
+  return Object.keys(per).map(function (k) { return per[k]; })
     .sort(function (a, b) { return b.akhir.localeCompare(a.akhir) || a.id.localeCompare(b.id); });
-  sinkronIndeksSerial_(d);
-  var p = PropertiesService.getScriptProperties(), h = hash_(daftar);
-  if (p.getProperty('ringkasan_hash') === h) return;
-  var nilai = { arrayValue: { values: daftar.map(function (c) { return { mapValue: { fields: fields_(c) } }; }) } };
-  commit_([{ update: { name: DOCROOT + '/ringkasan/customer', fields: { daftar: nilai, jumlah: nilai_(daftar.length), diubah: nilai_(new Date().toISOString()) } } }]);
-  p.setProperty('ringkasan_hash', h);
-  Logger.log('Ringkasan customer dikirim: ' + daftar.length + ' customer.');
 }
-
-/** Indeks serial untuk saran ketik di aplikasi staf: ringkasan/serial, daftar "SERIAL\tTIPE\tIDCUSTOMER". */
-function sinkronIndeksSerial_(d) {
-  var seen = {}, daftar = [];
-  Object.keys(d.jual).forEach(function (id) {
+/** "SERIAL\tTIPE\tIDCUSTOMER" untuk saran ketik */
+function daftarSerial_(d, ids) {
+  var seen = {}, out = [];
+  ids.forEach(function (id) {
     var j = d.jual[id];
     (j.data.serials || []).forEach(function (sn) {
       var k = sn + '\t' + j.cid;
-      if (seen[k]) return;
-      seen[k] = 1; daftar.push(sn + '\t' + j.data.tipe + '\t' + j.cid);
+      if (!seen[k]) { seen[k] = 1; out.push(sn + '\t' + j.data.tipe + '\t' + j.cid); }
     });
   });
-  daftar.sort();
-  var p = PropertiesService.getScriptProperties(), h = hash_(daftar);
-  if (p.getProperty('serial_hash') === h) return;
-  // batas dokumen Firestore 1 MB
+  return out.sort();
+}
+function tulisRingkasan_(p, nama, daftar) {
+  var h = hash_(daftar);
+  if (p.getProperty('rk_' + nama) === h) return 0;
   var ukuran = JSON.stringify(daftar).length;
-  if (ukuran > 900000) { Logger.log('Indeks serial terlalu besar (' + ukuran + ' byte), tidak dikirim.'); return; }
-  commit_([{ update: { name: DOCROOT + '/ringkasan/serial', fields: fields_({ daftar: daftar, jumlah: daftar.length, diubah: new Date().toISOString() }) } }]);
-  p.setProperty('serial_hash', h);
-  Logger.log('Indeks serial dikirim: ' + daftar.length + ' serial (' + ukuran + ' byte).');
+  if (ukuran > 900000) { Logger.log('Ringkasan ' + nama + ' terlalu besar (' + ukuran + ' byte), tidak dikirim.'); return 0; }
+  var nilai = { arrayValue: { values: daftar.map(function (c) { return typeof c === 'object' ? { mapValue: { fields: fields_(c) } } : nilai_(c); }) } };
+  commit_([{ update: { name: DOCROOT + '/ringkasan/' + nama, fields: { daftar: nilai, jumlah: nilai_(daftar.length), diubah: nilai_(new Date().toISOString()) } } }]);
+  p.setProperty('rk_' + nama, h);
+  return 1;
 }
 
 // ---------------------------------------------------------------- daftar unit (sheet UNIT LS)
@@ -291,8 +312,8 @@ function sinkronSekarang() {
       if (st['I:' + cid] !== '1') writes.push({ update: { name: DOCROOT + '/customerIds/' + cid, fields: fields_({ ada: true }) } });
     });
     Object.keys(d.jual).forEach(function (id) {
-      // status per baris: <hash data pelanggan>|<ID customer>|<hash salinan staf>
-      var j = d.jual[id], key = 'P:' + id, h = hash_(j) + '|' + j.cid, lama = (st[key] || '').split('|');
+      // status per baris: <hash data pelanggan>|<ID customer>|<hash salinan staf>|<kode marketing>
+      var j = d.jual[id], key = 'P:' + id, h = hash_({ cid: j.cid, data: j.data, harga: j.harga }) + '|' + j.cid, lama = (st[key] || '').split('|');
       if (lama[0] + '|' + lama[1] !== h) {
         var old = st[key];
         if (old && old.split('|')[1] !== j.cid) writes.push({ delete: DOCROOT + '/customers/' + old.split('|')[1] + '/penjualan/' + id });
@@ -301,16 +322,22 @@ function sinkronSekarang() {
       }
       // Salinan lengkap untuk staf STS (termasuk harga dan nama customer), dicari per serial/ID/invoice.
       // Hanya staf yang boleh membaca. Status hash terpisah agar data pelanggan tidak ikut ditulis ulang.
-      var staf = { customerId: j.cid, namaCustomer: d.cust[j.cid] || '', hargaSatuan: j.harga };
+      var staf = { customerId: j.cid, namaCustomer: d.cust[j.cid] || '', hargaSatuan: j.harga, marketing: j.mk };
       Object.keys(j.data).forEach(function (k) { staf[k] = j.data[k]; });
       var hh = hash_(staf).slice(0, 8);
-      baru[key] = h + '|' + hh;
-      if (lama[2] !== hh) { writes.push({ update: { name: DOCROOT + '/hargaJual/' + id, fields: fields_(staf) } }); n.staf++; }
+      baru[key] = h + '|' + hh + '|' + j.mk;
+      var ubahStaf = lama[2] !== hh || lama.length < 4;
+      if (ubahStaf) { writes.push({ update: { name: DOCROOT + '/hargaJual/' + id, fields: fields_(staf) } }); n.staf++; }
+      // salinan per kode marketing: jualSales/{KODE}/baris/{LABEL}, hanya sales dengan kode itu (dan pemilik/repair) yang bisa membaca
+      if (lama[3] && lama[3] !== j.mk) writes.push({ delete: DOCROOT + '/jualSales/' + lama[3] + '/baris/' + id });
+      if (j.mk && (ubahStaf || lama[3] !== j.mk)) writes.push({ update: { name: DOCROOT + '/jualSales/' + j.mk + '/baris/' + id, fields: fields_(staf) } });
     });
     Object.keys(st).forEach(function (key) {
       if (key.indexOf('P:') === 0 && !baru[key]) {
         writes.push({ delete: DOCROOT + '/customers/' + st[key].split('|')[1] + '/penjualan/' + key.slice(2) });
         writes.push({ delete: DOCROOT + '/hargaJual/' + key.slice(2) });
+        var mkLama = st[key].split('|')[3];
+        if (mkLama) writes.push({ delete: DOCROOT + '/jualSales/' + mkLama + '/baris/' + key.slice(2) });
         n.hapus++;
       }
     });

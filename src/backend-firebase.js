@@ -56,7 +56,22 @@ function plain(snap) {
 }
 let PRODUK = null;
 let SERIAL = null;
-let STAF = { uid: null, role: null };
+let STAF = { uid: null, role: null, kode: [] };
+// sales hanya melihat data kode marketing miliknya; pemilik/repair semua (null)
+async function kodeCakupan() { await window.STS.staf(); return STAF.role === 'sales' ? (STAF.kode || []) : null; }
+function gabungRingkasan(lists) {
+  const per = {};
+  lists.flat().forEach((c) => {
+    const x = per[c.id];
+    if (!x) per[c.id] = { ...c };
+    else { x.n += c.n; if (c.akhir > x.akhir) x.akhir = c.akhir; }
+  });
+  return Object.values(per).sort((a, b) => String(b.akhir).localeCompare(String(a.akhir)));
+}
+async function bacaDaftar(id) {
+  const s = await getDoc(doc(db, 'ringkasan', id));
+  return s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : null;
+}
 const BATAS_CARI = 300;
 function byNewest(a, b) { return (b.dibuat || 0) - (a.dibuat || 0); }
 
@@ -180,46 +195,86 @@ window.STS = {
     const u = auth.currentUser;
     if (!u) return null;
     if (STAF.uid !== u.uid) {
-      let role = null;
-      try { const s = await getDoc(doc(db, 'staff', u.uid)); role = s.exists() ? (s.data().role || 'staf') : null; } catch (e) { role = null; }
-      STAF = { uid: u.uid, role };
+      let role = null, kode = [];
+      try {
+        const s = await getDoc(doc(db, 'staff', u.uid));
+        if (s.exists()) { role = s.data().role || 'staf'; kode = Array.isArray(s.data().kode) ? s.data().kode : []; }
+      } catch (e) { role = null; }
+      STAF = { uid: u.uid, role, kode };
+      SERIAL = null; // indeks serial tergantung cakupan akun
     }
     return STAF.role;
   }),
+  kodeSaya: async () => { await window.STS.staf(); return (STAF.kode || []).slice(); },
   // Cari di salinan penjualan staf (hargaJual): ID customer, serial, invoice, No PO, atau awal nama customer
   cariPenjualan: (teks) => run(async () => {
     const t = String(teks || '').trim();
     if (!t) return [];
-    const U = t.toUpperCase(), col = collection(db, 'hargaJual'), sn = U.replace(/[^A-Z0-9]/g, '');
-    const qs = [
+    const U = t.toUpperCase(), sn = U.replace(/[^A-Z0-9]/g, ''), kode = await kodeCakupan();
+    const cols = kode ? kode.map((k) => collection(db, 'jualSales', k, 'baris')) : [collection(db, 'hargaJual')];
+    const qs = [];
+    for (const col of cols) qs.push(
       query(col, where('customerId', '==', U.replace(/\s+/g, '').replace(/\//g, '_')), limit(BATAS_CARI)),
       query(col, where('invoice', '==', U), limit(BATAS_CARI)),
       query(col, where('noPo', '==', t), limit(BATAS_CARI)),
       query(col, where('tipe', '==', t), limit(BATAS_CARI)),
       query(col, where('namaCustomer', '>=', U), where('namaCustomer', '<=', U + '\uf8ff'), limit(BATAS_CARI)),
-    ];
-    if (sn) qs.push(query(col, where('serials', 'array-contains', sn), limit(BATAS_CARI)));
+      ...(sn ? [query(col, where('serials', 'array-contains', sn), limit(BATAS_CARI))] : []),
+    );
     const hasil = {};
     for (const snap of await Promise.all(qs.map((q) => getDocs(q)))) snap.docs.forEach((d) => { hasil[d.id] = plain(d); });
     return Object.values(hasil);
   }),
   ringkasanCustomer: () => run(async () => {
-    const s = await getDoc(doc(db, 'ringkasan', 'customer'));
-    return s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : null;
+    const kode = await kodeCakupan();
+    if (!kode) return bacaDaftar('customer');
+    const ls = await Promise.all(kode.map((k) => bacaDaftar('customer_' + k).catch(() => null)));
+    return gabungRingkasan(ls.filter(Boolean));
   }),
   // Staf: indeks serial [{sn, tipe, cid}] untuk saran ketik (1 dokumen, disimpan selama sesi)
   indeksSerial: () => run(async () => {
     if (!SERIAL) {
-      const s = await getDoc(doc(db, 'ringkasan', 'serial'));
-      SERIAL = (s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : []).map((r) => {
+      const kode = await kodeCakupan();
+      const ls = kode ? await Promise.all(kode.map((k) => bacaDaftar('serial_' + k).catch(() => null))) : [await bacaDaftar('serial')];
+      SERIAL = ls.filter(Boolean).flat().map((r) => {
         const [sn, tipe, cid] = String(r).split('\t');
         return { sn, tipe, cid };
       });
     }
     return SERIAL;
   }),
-  penjualanCustomer: (cid) => run(async () =>
-    (await getDocs(query(collection(db, 'hargaJual'), where('customerId', '==', cid)))).docs.map(plain)),
+  penjualanCustomer: (cid) => run(async () => {
+    const kode = await kodeCakupan();
+    const cols = kode ? kode.map((k) => collection(db, 'jualSales', k, 'baris')) : [collection(db, 'hargaJual')];
+    const snaps = await Promise.all(cols.map((c) => getDocs(query(c, where('customerId', '==', cid)))));
+    return snaps.flatMap((sn) => sn.docs.map(plain));
+  }),
+
+  // ----- pengaturan staf (pemilik) -----
+  daftarStaf: () => run(async () => {
+    const xs = (await getDocs(collection(db, 'staff'))).docs.map(plain);
+    for (const x of xs) {
+      if (!x.email) { try { const u = await getDoc(doc(db, 'users', x.id)); if (u.exists()) { x.email = u.data().email; x.nama = x.nama || u.data().nama; } } catch (e) {} }
+    }
+    return xs;
+  }),
+  cariAkun: (email) => run(async () => {
+    const e = String(email || '').trim();
+    for (const v of [...new Set([e, e.toLowerCase()])]) {
+      const r = await getDocs(query(collection(db, 'users'), where('email', '==', v), limit(1)));
+      if (!r.empty) return { uid: r.docs[0].id, email: r.docs[0].data().email, nama: r.docs[0].data().nama || '' };
+    }
+    return null;
+  }),
+  simpanStaf: (uid, data) => run(() => setDoc(doc(db, 'staff', uid), { ...data, diubah: serverTimestamp() })),
+  hapusStaf: (uid) => run(() => deleteDoc(doc(db, 'staff', uid))),
+  kodeMarketing: () => run(async () => (await bacaDaftar('kode')) || []),
+  pengaturan: () => run(async () => { const s = await getDoc(doc(db, 'settings', 'umum')); return s.exists() ? s.data() : {}; }),
+  simpanPengaturan: (p) => run(() => setDoc(doc(db, 'settings', 'umum'), p, { merge: true })),
+
+  // ----- penawaran: staf isi harga & stok; pelanggan ubah item sebelum dikonfirmasi -----
+  kirimHargaPenawaran: (id, data) => run(() => updateDoc(doc(db, 'penawaran', id), { ...data, diubah: serverTimestamp() })),
+  ubahPenawaran: (id, items, catatan) => run(() => updateDoc(doc(db, 'penawaran', id), { items, catatan, diubah: serverTimestamp() })),
   // Staf: ubah status/catatan/biaya perbaikan + tambah 1 riwayat
   updatePerbaikan: (no, patch, riwayat) => run(() => updateDoc(doc(db, 'perbaikan', no), {
     ...patch, riwayat, diubah: serverTimestamp(),

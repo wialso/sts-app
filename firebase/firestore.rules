@@ -4,7 +4,8 @@ rules_version = '2';
 // Tempel seluruh isi file ini di Firebase Console > Firestore Database > Rules, lalu Publish.
 //
 // Peran staf disimpan di staff/{uid} dengan field role: 'pemilik' | 'sales' | 'repair'.
-// Semua staf punya akses yang sama (lihat semua data, harga, request pelanggan).
+// Semua staf melihat request perbaikan dan penawaran. Riwayat pembelian (harga):
+// pemilik dan repair semua; sales hanya baris dengan kode MARKETING miliknya (staff/{uid}.kode).
 // Hanya role 'pemilik' yang boleh mengubah daftar staf.
 // Akun pemilik pertama dibuat manual di Console (lihat README).
 
@@ -18,6 +19,9 @@ service cloud.firestore {
     function isStaff() { return signedIn() && exists(staffPath()); }
     function role() { return get(staffPath()).data.role; }
     function isAdmin() { return isStaff() && role() == 'pemilik'; }
+    function roleIs(r) { return isStaff() && role() == r; }
+    function kodeSaya() { return get(staffPath()).data.get('kode', []); }
+    function lihatSemua() { return isAdmin() || roleIs('repair'); }
     // semua staf setara
     function isOwner() { return isStaff(); }
     function isSales() { return isStaff(); }
@@ -60,7 +64,7 @@ service cloud.firestore {
 
     // Salinan lengkap penjualan untuk staf: data barang + hargaSatuan (HS) + namaCustomer. ID = LABEL. Pelanggan tidak bisa membaca.
     match /hargaJual/{pid} {
-      allow read: if isSales();
+      allow read: if lihatSemua();
       allow write: if isOwner();
     }
 
@@ -137,7 +141,16 @@ service cloud.firestore {
         || (signedIn() && resource.data.uid == me()
             && resource.data.status == 'Penawaran dikirim'
             && request.resource.data.status in ['Diterima', 'Ditolak']
-            && changed().hasOnly(['status', 'diubah', 'dijawab']));
+            && changed().hasOnly(['status', 'diubah', 'dijawab']))
+        // pelanggan boleh mengubah item selama belum dikonfirmasi staf
+        || (signedIn() && resource.data.uid == me()
+            && resource.data.status == 'Diajukan'
+            && request.resource.data.status == 'Diajukan'
+            && changed().hasOnly(['items', 'catatan', 'diubah'])
+            && request.resource.data.items is list
+            && request.resource.data.items.size() >= 1
+            && request.resource.data.items.size() <= 10
+            && optStr(request.resource.data, 'catatan', 1000));
       // Pelanggan boleh menghapus permanen permintaannya sendiri kapan saja
       allow delete: if isOwner() || (signedIn() && resource.data.uid == me());
     }
@@ -148,10 +161,18 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
-    // Ringkasan semua customer untuk staf (ditulis Apps Script)
+    // Salinan penjualan per kode marketing untuk sales: jualSales/{KODE}/baris/{LABEL}
+    match /jualSales/{kode}/baris/{pid} {
+      allow read: if lihatSemua() || (roleIs('sales') && kode in kodeSaya());
+      allow write: if isAdmin();
+    }
+
+    // Ringkasan untuk staf (ditulis Apps Script): customer, serial, kode (semua);
+    // customer_{KODE}, serial_{KODE} (per kode marketing untuk sales)
     match /ringkasan/{id} {
-      allow read: if isStaff();
-      allow write: if isOwner();
+      allow read: if lihatSemua()
+        || (roleIs('sales') && id.split('_').size() == 2 && id.split('_')[1] in kodeSaya());
+      allow write: if isAdmin();
     }
 
     // Katalog / user manual dan event & promo: dibaca tanpa login, diisi pemilik
@@ -167,7 +188,11 @@ service cloud.firestore {
     // Staf dan pengaturan
     match /staff/{uid} {
       allow read: if signedIn() && (me() == uid || isStaff());
-      allow write: if isAdmin();
+      allow delete: if isAdmin();
+      allow create, update: if isAdmin()
+        && request.resource.data.role in ['pemilik', 'sales', 'repair']
+        && request.resource.data.keys().hasOnly(['role', 'kode', 'email', 'nama', 'diubah'])
+        && (!('kode' in request.resource.data) || request.resource.data.kode is list);
     }
     match /settings/{doc} {
       allow read: if isStaff();
