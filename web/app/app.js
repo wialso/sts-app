@@ -125,17 +125,17 @@
   async function profil() { if (!PROFIL) PROFIL = await B.profil(); return PROFIL; }
 
   var IC = {
-    sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="5" rx="1"/><circle cx="12" cy="15.5" r="2.5"/></svg>',
-    riw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>',
-    rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
-    kat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></svg>',
-    evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
-    set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h4M19 6v4M16 14h5M16 18h5"/></svg>',
-    cek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
-    kjg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.6 3.5-6 7-6s6.4 2.4 7 6"/><path d="M16.5 3.5l3 3"/></svg>',
-    req: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
-    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
-    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
+    sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="5" rx="1"/><circle cx="12" cy="15.5" r="2.5"/></svg>',
+    riw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>',
+    rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
+    kat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></svg>',
+    evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
+    set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h4M19 6v4M16 14h5M16 18h5"/></svg>',
+    cek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
+    kjg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.6 3.5-6 7-6s6.4 2.4 7 6"/><path d="M16.5 3.5l3 3"/></svg>',
+    req: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
 
   // ---------- halaman ----------
@@ -144,29 +144,65 @@
   R.home = async function () {
     setTop('', null);
     var st = USER && USER.emailVerified ? await staf().catch(function () { return null; }) : null;
-    var who = USER ? '<p class="mut small">Masuk sebagai ' + esc(USER.email) + (st ? ' · <b class="c-ok">Staf STS (' + esc(st) + ')</b>' : '') + '</p>' : '<p class="mut small"><a href="#/masuk">Masuk</a> atau <a href="#/daftar">daftar</a> untuk riwayat pembelian, request perbaikan, dan permintaan penawaran.</p>';
-    view.innerHTML = '<h1>STS Surabaya</h1>' + who +
-      '<nav class="tiles">' +
-      '<a class="tile" href="simulasi.html">' + IC.sim + '<b>Simulasi</b><span>Simulator keypad inverter LS Electric</span></a>' +
-      '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Invoice, unit, dan serial number</span></a>' +
-      '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
-      '<a class="tile" href="#/kunjungan">' + IC.kjg + '<b>Riwayat kunjungan teknisi</b><span>Survey, setting, troubleshooting di lokasi</span></a>' +
-      '<a class="tile" href="#/request-kunjungan" id="tileReq"' + (USER ? ' hidden' : '') + '>' + IC.req + '<b>Request kunjungan</b><span>Kunjungan teknisi ke lokasi Anda</span></a>' +
-      '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
-      '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
-      '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
-      (st === 'pemilik' ? '<a class="tile" href="#/persetujuan">' + IC.cek + '<b>Persetujuan ID customer</b><span>Permintaan akses dari pelanggan</span><em class="badge" id="nAkses" hidden></em></a>' : '') +
-      (st === 'pemilik' ? '<a class="tile" href="#/pengaturan">' + IC.set + '<b>Pengaturan staf</b><span>Peran staf dan kode marketing sales</span></a>' : '') +
-      '<a class="tile" href="#/tentang">' + IC.info + '<b>Tentang</b><span>STS Surabaya, alamat, dan versi aplikasi</span></a>' +
-      '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
-    // Request kunjungan: untuk akun yang belum punya ID Customer (dan staf untuk mengelola)
+    var p = USER && USER.emailVerified ? await profil().catch(function () { return {}; }) : {};
+    var nama = (p.nama || (USER ? USER.email.split('@')[0] : '')).split(' ')[0];
+    function menu(href, ic, warna, label, extra) {
+      return '<a class="mi" href="' + href + '"' + (extra || '') + '><span class="mic ' + warna + '">' + IC[ic] + '</span><span class="mil">' + label + '</span></a>';
+    }
+    var hero;
+    if (!USER) {
+      hero = '<section class="hero"><p class="h-sub">Layanan pelanggan</p><h1>STS Surabaya</h1>' +
+        '<p class="h-txt">Distributor resmi LS Electric Indonesia: inverter, PLC, AC servo, dan soft starter.</p>' +
+        '<div class="h-act"><a class="hb" href="#/masuk">Masuk</a><a class="hb o" href="#/daftar">Daftar akun</a></div></section>';
+    } else {
+      hero = '<section class="hero"><p class="h-sub">' + (st ? 'Staf STS · ' + esc(st) : esc(p.perusahaan || USER.email)) + '</p><h1>Halo, ' + esc(nama) + '</h1>' +
+        (USER.emailVerified ? '<div class="h-stat" id="hStat"></div>' : '<p class="h-txt">Verifikasi email Anda untuk membuka riwayat pembelian dan layanan lain.</p><div class="h-act"><a class="hb" href="#/riwayat">Verifikasi email</a></div>') + '</section>';
+    }
+    view.innerHTML = hero +
+      '<h2 class="grp-t">Layanan</h2><nav class="mgrid">' +
+      menu('#/riwayat', 'riw', 'w-blue', 'Riwayat pembelian') +
+      menu('#/perbaikan', 'rep', 'w-orange', 'Perbaikan unit') +
+      menu('#/kunjungan', 'kjg', 'w-teal', 'Kunjungan teknisi') +
+      menu('#/penawaran', 'pen', 'w-violet', 'Penawaran harga') +
+      menu('#/request-kunjungan', 'req', 'w-red', 'Minta kunjungan', ' id="tileReq"' + (USER ? ' hidden' : '')) +
+      '</nav><h2 class="grp-t">Informasi</h2><nav class="mgrid">' +
+      menu('simulasi.html', 'sim', 'w-navy', 'Simulasi keypad') +
+      menu('#/katalog', 'kat', 'w-green', 'Katalog &amp; manual') +
+      menu('#/event', 'evt', 'w-amber', 'Event &amp; promo') +
+      menu('#/tentang', 'info', 'w-slate', 'Tentang STS') +
+      '</nav>' +
+      (st === 'pemilik' ? '<h2 class="grp-t">Kelola</h2><nav class="mgrid">' +
+        menu('#/persetujuan', 'cek', 'w-red', 'Persetujuan ID', '') .replace('</a>', '<em class="badge" id="nAkses" hidden></em></a>') +
+        menu('#/pengaturan', 'set', 'w-navy', 'Pengaturan staf') + '</nav>' : '') +
+      '<p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
+    // Minta kunjungan: untuk akun yang belum punya ID Customer (dan staf untuk mengelola)
     if (USER) (async function () {
-      var tampil = !!st;
-      if (!st) { try { tampil = !USER.emailVerified || !(await B.customersSaya()).length; } catch (e) { tampil = false; } }
+      var tampil = !!st, cs = [];
+      if (!st) { try { cs = USER.emailVerified ? await B.customersSaya() : []; tampil = !cs.length; } catch (e) { tampil = false; } }
       var t = $('#tileReq'); if (t) t.hidden = !tampil;
+      // ringkasan status di panel atas
+      var box = $('#hStat'); if (!box) return;
+      var pill = function (href, n, teks, warn) { return '<a class="pill' + (warn ? ' warn' : '') + '" href="' + href + '"><b>' + n + '</b> ' + teks + '</a>'; };
+      try {
+        var h = '';
+        if (st) {
+          if (st === 'pemilik') { var na = await B.jumlahAksesMenunggu(); if (na) h += pill('#/persetujuan', na, 'permintaan ID customer', true); }
+          h += '<a class="pill" href="#/perbaikan">Perbaikan</a><a class="pill" href="#/penawaran">Penawaran</a><a class="pill" href="#/request-kunjungan">Request kunjungan</a>';
+        } else {
+          var sv = (await B.perbaikanSaya()).filter(function (x) { return !SRV_SELESAI[x.status] && x.status !== 'Penawaran ditolak'; });
+          var pn = (await B.penawaranSaya()).filter(function (x) { return x.status === 'Penawaran dikirim'; });
+          var bi = sv.filter(function (x) { return x.status === 'Penawaran biaya'; }).length;
+          if (bi) h += pill('#/perbaikan', bi, 'biaya perbaikan perlu disetujui', true);
+          if (pn.length) h += pill('#/penawaran', pn.length, 'penawaran harga perlu dijawab', true);
+          if (sv.length) h += pill('#/perbaikan', sv.length, 'perbaikan berjalan');
+          if (!h) h = cs.length ? '<span class="h-ok">Tidak ada perbaikan atau penawaran yang menunggu.</span>' : '<a class="pill" href="#/riwayat">Hubungkan ID Customer</a>';
+        }
+        box.innerHTML = h;
+      } catch (e) { box.innerHTML = ''; }
     })();
     if (st === 'pemilik') B.jumlahAksesMenunggu().then(function (n) { var b = $('#nAkses'); if (b && n) { b.textContent = n; b.hidden = false; } }).catch(function () {});
   };
+
 
   R.masuk = function (next) {
     setTop('Masuk', '#/');
