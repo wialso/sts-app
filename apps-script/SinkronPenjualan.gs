@@ -23,7 +23,7 @@
 
 var PROJECT_ID = 'sts-app-695b6';
 var NAMA_SHEET = 'PJ LS';
-var NAMA_SHEET_UNIT = 'UNIT LS';
+var NAMA_SHEET_UNIT = 'UNIT_LS';
 
 // Judul kolom di baris 1 (huruf besar/kecil dan spasi di tepi diabaikan)
 var KOLOM = {

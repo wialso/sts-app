@@ -73,7 +73,7 @@ Kolom internal (marketing, komisi, poin, status bayar, subtotal, PPN) tidak diki
 
 Harga satuan (HS) ditulis terpisah ke `hargaJual` agar tidak bisa dibaca akun pelanggan.
 
-Daftar unit untuk penawaran dibaca dari sheet `UNIT LS` (kolom `TYPE_UNIT`, hanya `STATUS_UNIT` = Yes; `PL_UNIT` tidak dikirim)
+Daftar unit untuk penawaran dibaca dari sheet `UNIT_LS` (kolom `TYPE_UNIT`, hanya `STATUS_UNIT` = Yes; `PL_UNIT` tidak dikirim)
 dan disimpan sebagai satu dokumen `produk/daftar`, ikut terkirim saat `sinkronSekarang` bila berubah.
 
 Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `sinkronProduk` (daftar unit saja), `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.
