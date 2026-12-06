@@ -66,3 +66,21 @@ function fixHtml(file) {
 }
 walk(OUT);
 console.log('font lokal:', fontsOk ? 'ya' : 'tidak (tetap Google Fonts)');
+
+// --- backend Firebase ---
+// www/app/backend.js dari web/ adalah backend UJI (data lokal). Di sini diganti bundel Firebase.
+const hasFb = fs.existsSync(path.join(ROOT, 'node_modules', 'firebase')) && fs.existsSync(path.join(ROOT, 'node_modules', 'esbuild'));
+if (hasFb) {
+  const esbuild = await import('esbuild');
+  await esbuild.build({
+    entryPoints: [path.join(ROOT, 'src', 'backend-firebase.js')],
+    bundle: true, format: 'iife', minify: true, target: 'es2020', legalComments: 'none',
+    outfile: path.join(OUT, 'app', 'backend.js'),
+  });
+  console.log('backend: firebase', fs.statSync(path.join(OUT, 'app', 'backend.js')).size, 'byte');
+} else if (process.env.CI || process.env.STS_FIREBASE) {
+  console.error('GAGAL: paket firebase/esbuild tidak ada, aplikasi tidak boleh dibuild dengan backend uji.');
+  process.exit(1);
+} else {
+  console.log('backend: UJI LOKAL (firebase/esbuild belum terpasang)');
+}

@@ -2,7 +2,7 @@
   "name": "sts-app",
   "version": "1.0.0",
   "private": true,
-  "description": "Aplikasi STS Surabaya: simulator inverter LS Electric (M100, iS7) dan layanan pelanggan",
+  "description": "Aplikasi STS Surabaya: simulator inverter LS Electric dan layanan pelanggan",
   "scripts": {
     "build": "node scripts/build-www.mjs",
     "sync": "npm run build && npx cap sync android"
@@ -10,12 +10,16 @@
   "dependencies": {
     "@capacitor/android": "^8.0.0",
     "@capacitor/app": "^8.0.0",
-    "@capacitor/core": "^8.0.0"
+    "@capacitor/core": "^8.0.0",
+    "firebase": "^12.0.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.0.0",
     "@fontsource/ibm-plex-sans": "^5.0.0",
-    "@fontsource/vt323": "^5.0.0"
+    "@fontsource/vt323": "^5.0.0",
+    "esbuild": "^0.25.0"
   },
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  }
 }

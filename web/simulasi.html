@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulator Inverter LS Electric | STS Surabaya</title>
+<meta name="description" content="Kumpulan simulator keypad inverter LS Electric berbasis browser untuk edukasi dan pelatihan, dari STS Surabaya.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9ebe6,#121517);--card:light-dark(#ffffff,#1b1f22);--ink:light-dark(#15191c,#e6e9e4);--mut:light-dark(#555d63,#9aa3a8);--line:light-dark(#d3d7d1,#2c3236);--acc:#1d8a4a;--acc2:#16703b;--fig:light-dark(#e7eae6,#23282b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+a,button{touch-action:manipulation}
+header{background:#fff;border-bottom:1px solid #dfe3e8}
+.bar{max-width:1080px;margin:0 auto;padding:12px max(4vw,16px);display:flex;align-items:center;gap:18px}
+.bar img{display:block;height:44px;width:auto}
+.bar .sep{width:1px;height:30px;background:#dfe3e8}
+.bar img.ls{height:26px}
+main{max-width:1080px;margin:0 auto;padding:22px 16px 8px}
+h1{font-size:30px;line-height:1.2;margin:0 0 8px;font-weight:700}
+.lead{margin:0 0 20px;color:var(--mut);max-width:640px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.fig{position:relative;aspect-ratio:3/4;background:radial-gradient(120% 90% at 50% 35%,light-dark(#ffffff,#2b3135) 0%,var(--fig) 75%)}
+.fig img,.fig canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:contain}
+.fig canvas{touch-action:pan-y;cursor:grab}
+.fig canvas:active{cursor:grabbing}
+.b3d{position:absolute;right:8px;bottom:8px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:600 12px/1 inherit;font-family:inherit;padding:7px 10px;border-radius:999px;cursor:pointer}
+.b3d:disabled{opacity:.7;cursor:default}
+.hint{position:absolute;left:8px;bottom:10px;font-size:11.5px;color:var(--mut);display:none}
+.fig.on .hint{display:block}
+.body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px;flex:1}
+.name{font-size:18px;font-weight:700;margin:0}
+.spec{margin:0;color:var(--mut);font-size:13.5px}
+.go{margin-top:auto;padding-top:10px}
+.go a{display:block;text-align:center;background:var(--acc);color:#fff;text-decoration:none;font-weight:600;padding:10px 12px;border-radius:8px}
+.go a:hover{background:var(--acc2)}
+.soon .fig{display:flex;align-items:center;justify-content:center}
+.ph{width:46%;aspect-ratio:1/1.7;border-radius:10px;background:light-dark(#f1f2ef,#2a2f33);border:1px solid var(--line);position:relative}
+.ph::after{content:"";position:absolute;left:22%;right:22%;top:14%;height:22%;border-radius:4px;background:var(--line)}
+.tag{display:inline-block;align-self:flex-start;margin-top:auto;font-size:12px;font-weight:600;color:var(--mut);background:transparent;border:1px solid var(--line);padding:3px 8px;border-radius:999px}
+footer{max-width:1080px;margin:0 auto;padding:22px 16px 30px;color:var(--mut);font-size:13px}
+footer p{margin:0 0 6px}
+@media (min-width:900px){.grid{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:480px){
+ .soon .fig{aspect-ratio:4/3}
+ .grid{grid-template-columns:1fr 1fr;gap:10px}
+ .grid .card.main{grid-column:1/-1}
+ .grid .card.main .fig{aspect-ratio:4/3.6}
+ h1{font-size:24px}
+ .bar{gap:12px;padding:10px 16px}.bar img{height:34px}.bar img.ls{height:19px}
+ .name{font-size:16px}
+ .body{padding:10px 12px 12px}
+}
+.hdr{position:sticky;top:0;z-index:20;transition:box-shadow .2s}
+.hdr.sc{box-shadow:0 2px 10px rgba(16,24,32,.12)}
+.hdr .bin{max-width:1240px;margin:0 auto;padding:10px max(4vw,16px);display:flex;align-items:center;gap:16px;min-height:64px;box-sizing:border-box}
+.hdr .lgs{display:flex;align-items:center;gap:16px;flex:none}
+.hdr .hl{display:block;border-radius:6px}
+.hdr .lgS{height:40px;width:auto;display:block;transition:height .2s}.hdr .lgL{height:24px;width:auto;display:block;transition:height .2s}
+.hdr .sep{width:1px;height:30px;background:#d3d8de;transition:height .2s}
+.back{display:inline-flex;align-items:center;justify-content:center;gap:5px;flex:none;height:36px;box-sizing:border-box;padding:0 14px 0 10px;border:1px solid #d3d8de;border-radius:999px;color:#24384f;text-decoration:none;font:600 13px/1 "IBM Plex Sans",system-ui,sans-serif;white-space:nowrap;background:#fff;transition:padding .2s,width .2s}
+.back .ba{font-size:20px;line-height:1;margin-top:-2px}.back .bs{display:none}.back:hover{background:#f1f4f7}
+.back:focus-visible,.wa a:focus-visible,.hl:focus-visible{outline:3px solid #1d8a4a;outline-offset:2px}
+.wa{margin:0 0 0 auto;display:flex;align-items:center;gap:10px;font:400 13px/1.3 "IBM Plex Sans",system-ui,sans-serif;color:#5b6570}
+.wa a{display:inline-flex;align-items:center;gap:6px;height:36px;box-sizing:border-box;padding:0 14px 0 10px;border:1px solid #cfe3d6;border-radius:999px;background:#f4fbf6;color:#123c7a;font-weight:600;text-decoration:none;white-space:nowrap}
+.wa a:hover{background:#e8f6ed}.wa .wai{width:18px;height:18px;flex:none;display:block}.wa .ws{display:none}
+@media(max-width:860px) and (min-width:601px){.hdr .bin{flex-wrap:wrap;row-gap:6px}.wa{margin:0;flex-basis:100%}}
+@media(max-width:600px){
+ .hdr .bin{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;row-gap:6px;padding:8px 12px 10px;min-height:0}
+ .back{grid-column:1;justify-self:start;height:32px;padding:0 9px 0 5px;font-size:12px;gap:2px}.back .bl{display:none}.back .bs{display:inline}
+ .hdr .lgs{grid-column:2;gap:9px}.hdr .lgS{height:26px}.hdr .lgL{height:15px}.hdr .sep{height:20px}
+ .wa{grid-column:1/-1;margin:0;flex-direction:column;gap:6px;text-align:center;font-size:12.5px}
+ .wa a{height:34px}
+ .hdr.sc .bin{row-gap:4px;padding:6px 12px 7px}
+ .hdr.sc .back{width:32px;padding:0}.hdr.sc .back .bs{display:none}
+ .hdr.sc .lgS{height:24px}.hdr.sc .lgL{height:14px}.hdr.sc .sep{height:18px}
+ .hdr.sc .wt,.hdr.sc .wl{display:none}.hdr.sc .ws{display:inline}.hdr.sc .wa a{height:30px;padding:0 12px 0 9px;font-size:12.5px}
+}
+@media(prefers-reduced-motion:reduce){.hdr *,.hdr{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="hdr"><div class="bar bin"><a class="back" href="index.html" aria-label="Kembali ke menu utama"><span class="ba">‹</span><b class="bl">Menu utama</b><b class="bs">Menu</b></a><span class="lgs"><img class="lgS" src="img/sts_surabaya.svg" alt="STS Surabaya"><span class="sep"></span><img class="lgL ls" src="img/ls_electric.svg" alt="LS Electric"></span><p class="wa"><span class="wt">Ketersediaan unit dan harga di Indonesia:</span> <a href="https://wa.me/6281336184185?text=Halo%20STS%20Surabaya%2C%20saya%20ingin%20menanyakan%20ketersediaan%20unit%20dan%20harga%20LS%20Electric." target="_blank" rel="noopener" title="Ketersediaan unit dan harga di Indonesia: WhatsApp STS Surabaya"><svg class="wai" viewBox="104 81 292 292" width="16" height="16" aria-hidden="true"><defs><linearGradient id="waG" x1="0" y1="101.3" x2="0" y2="347.4" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4AC14B"/><stop offset="1" stop-color="#06853A"/></linearGradient></defs><path fill="url(#waG)" fill-rule="evenodd" d="M253.328,101.311c-68.399,0-124.021,55.195-124.021,123.061c0,26.913,8.768,51.857,23.621,72.151l-15.487,45.693l47.65-15.141 c19.577,12.845,43.035,20.345,68.237,20.345c68.371,0,124.008-55.2,124.008-123.048 C377.336,156.506,321.699,101.311,253.328,101.311L253.328,101.311z"/><path fill="#fff" fill-rule="evenodd" d="M393.134,223.318c0,77.002-62.915,139.44-140.526,139.44 c-24.647,0-47.803-6.294-67.933-17.351l-77.809,24.726l25.363-74.811c-12.799-21.017-20.158-45.664-20.158-72.004 c0-77.018,62.915-139.452,140.537-139.452C330.218,83.866,393.134,146.3,393.134,223.318L393.134,223.318z M252.608,106.076 c-65.165,0-118.157,52.586-118.157,117.243c0,25.641,8.353,49.405,22.504,68.74L142.2,335.591l45.397-14.425 c18.651,12.238,41,19.383,65.01,19.383c65.138,0,118.145-52.59,118.145-117.23C370.753,158.661,317.746,106.076,252.608,106.076 L252.608,106.076z M323.571,255.436c-0.871-1.427-3.169-2.282-6.6-3.992c-3.447-1.706-20.393-9.984-23.546-11.117 c-3.153-1.137-5.467-1.71-7.749,1.706c-2.298,3.419-8.902,11.121-10.918,13.403c-2.004,2.286-4.008,2.564-7.455,0.855 c-3.451-1.706-14.556-5.328-27.708-16.957c-10.234-9.073-17.148-20.254-19.168-23.673c-2-3.415-0.199-5.264,1.507-6.97 c1.555-1.539,3.451-3.992,5.173-5.98c1.726-2.004,2.298-3.435,3.447-5.717c1.149-2.282,0.577-4.27-0.294-5.98 c-0.855-1.706-7.749-18.528-10.624-25.378c-2.855-6.831-5.729-6.576-7.749-6.576c-2.004,0-5.722,0.596-5.722,0.596 s-6.906,0.855-10.058,4.274c-3.153,3.415-12.051,11.693-12.051,28.499c0,16.818,12.333,33.08,14.055,35.346 c1.725,2.286,23.824,37.927,58.848,51.612c35.024,13.681,35.024,9.117,41.342,8.54c6.306-0.556,20.377-8.262,23.251-16.246 C324.426,263.698,324.426,256.851,323.571,255.436L323.571,255.436z M323.571,255.436"/></svg><span class="wl">WhatsApp STS Surabaya</span><span class="ws">Unit &amp; harga</span></a></p></div></header><script>(()=>{const h=document.currentScript.previousElementSibling;let s=0;const f=()=>{const y=scrollY;if(!s&&y>60){s=1;h.classList.add('sc')}else if(s&&y<6){s=0;h.classList.remove('sc')}};addEventListener('scroll',f,{passive:true});f()})()</script>
+
+<main>
+ <h1>Simulator Inverter LS Electric</h1>
+ <p class="lead">Simulasi keypad dan pengoperasian inverter di browser, untuk edukasi dan pelatihan. Pilih seri:</p>
+
+ <div class="grid">
+  <article class="card main" id="m100">
+   <div class="fig">
+    <img src="img/m100.webp?v=20261204c" width="560" height="720" alt="Inverter LS Electric M100, tampak miring">
+    <span class="hint">Geser untuk memutar</span>
+    <button class="b3d" type="button" data-model="m100">Lihat 3D</button>
+   </div>
+   <div class="body">
+    <h2 class="name">M100</h2>
+    <p class="spec">1 fasa 200 V: 0,1–2,2 kW</p>
+    <p class="spec">Keypad LED 7 segmen dan volume</p>
+    <p class="spec">Standard dan Advanced I/O</p>
+    <div class="go"><a href="m100/index.html">Buka simulator M100</a></div>
+   </div>
+  </article>
+
+  <article class="card main" id="is7">
+   <div class="fig">
+    <img src="img/is7.webp?v=20261204c" width="560" height="720" alt="Inverter LS Electric SV-iS7, tampak miring">
+    <span class="hint">Geser untuk memutar</span>
+    <button class="b3d" type="button" data-model="is7">Lihat 3D</button>
+   </div>
+   <div class="body">
+    <h2 class="name">SV-iS7</h2>
+    <p class="spec">200 V: 0,75–75 kW<br>400 V: 0,75–375 kW</p>
+    <p class="spec">Keypad LCD grafis</p>
+    <div class="go"><a href="is7/index.html">Buka simulator iS7</a></div>
+   </div>
+  </article>
+
+  <article class="card soon"><div class="fig"><div class="ph"></div></div>
+   <div class="body"><h2 class="name">G100</h2><span class="tag">Dalam pembuatan</span></div></article>
+  <article class="card soon"><div class="fig"><div class="ph"></div></div>
+   <div class="body"><h2 class="name">S100</h2><span class="tag">Dalam pembuatan</span></div></article>
+  <article class="card soon"><div class="fig"><div class="ph"></div></div>
+   <div class="body"><h2 class="name">H100</h2><span class="tag">Dalam pembuatan</span></div></article>
+ </div>
+</main>
+
+<footer>
+ <p>Simulator dari STS Surabaya untuk edukasi dan pelatihan, bukan perangkat lunak resmi LS Electric.</p>
+ <p>Keterangan ketersediaan unit dan harga di bagian atas halaman berasal dari STS Surabaya, bukan dari LS Electric.</p>
+ <p>Model 3D disederhanakan dan bisa berbeda sedikit dari unit asli. Halaman ini tidak menyimpan data; kunjungan dihitung secara anonim.</p>
+</footer>
+
+<script>
+(function(){
+ // model 3D baru dimuat saat tombol diketuk; gambar diam tetap tampil bila gagal
+ var VIEW={is7:{yaw:-0.55,pit:0.2,dist:960},m100:{yaw:-0.5,pit:0.2,dist:470}};
+ var loaded={};
+ function load(src){return loaded[src]||(loaded[src]=new Promise(function(ok,no){var s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s);}));}
+ document.querySelectorAll('.b3d').forEach(function(btn){
+  var viewer=null;
+  btn.addEventListener('click',function(){
+   var fig=btn.parentNode,img=fig.querySelector('img'),key=btn.dataset.model;
+   if(viewer){var on=fig.classList.toggle('on');img.style.visibility=on?'hidden':'';viewer.cv.style.display=on?'':'none';
+     btn.textContent=on?'Gambar':'Lihat 3D';if(on){viewer.v.reset();}return;}
+   if(!window.WebGLRenderingContext||!window.DecompressionStream){btn.textContent='3D tidak didukung';btn.disabled=true;return;}
+   btn.disabled=true;btn.textContent='Memuat…';
+   load('3d/body3d.js?v=20261204c').then(function(){return load('3d/'+key+'-body.js?v=20261204c');}).then(function(){
+     var cv=document.createElement('canvas');fig.insertBefore(cv,fig.firstChild);
+     var o=VIEW[key];
+     return Body3D.mount(cv,{data:BODY3D[key],decal:Body3D.decals[key],yaw:o.yaw,pit:o.pit,dist:o.dist}).then(function(v){
+       viewer={cv:cv,v:v};img.style.visibility='hidden';fig.classList.add('on');btn.disabled=false;btn.textContent='Gambar';});
+   }).catch(function(){btn.textContent='3D tidak tersedia';var c=fig.querySelector('canvas');if(c)c.remove();});
+  });
+ });
+})();
+</script>
+<!-- Cloudflare Web Analytics -->
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "c03ace679bab4ec8b938b0902e03cbab"}'></script>
+</body>
+</html>

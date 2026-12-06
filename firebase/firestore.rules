@@ -1,0 +1,124 @@
+rules_version = '2';
+
+// Aturan keamanan Firestore aplikasi STS Surabaya.
+// Tempel seluruh isi file ini di Firebase Console > Firestore Database > Rules, lalu Publish.
+//
+// Peran staf disimpan di staff/{uid} dengan field role: 'pemilik' | 'sales' | 'repair'.
+// Akun pemilik pertama dibuat manual di Console (lihat README).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function me() { return request.auth.uid; }
+    function verified() { return signedIn() && request.auth.token.email_verified == true; }
+    function staffPath() { return /databases/$(database)/documents/staff/$(me()); }
+    function isStaff() { return signedIn() && exists(staffPath()); }
+    function role() { return get(staffPath()).data.role; }
+    function isOwner() { return isStaff() && role() == 'pemilik'; }
+    function isSales() { return isStaff() && role() in ['pemilik', 'sales']; }
+    function isRepair() { return isStaff() && role() in ['pemilik', 'repair']; }
+    function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(d, k, max) { return !(k in d) || d[k] == null || str(d[k], max); }
+
+    // Profil pelanggan
+    match /users/{uid} {
+      allow read: if signedIn() && (me() == uid || isStaff());
+      allow create, update: if signedIn() && me() == uid
+        && request.resource.data.keys().hasOnly(['email', 'nama', 'perusahaan', 'hp', 'dibuat', 'diubah'])
+        && optStr(request.resource.data, 'nama', 100)
+        && optStr(request.resource.data, 'perusahaan', 120)
+        && optStr(request.resource.data, 'hp', 30);
+      allow delete: if signedIn() && (me() == uid || isOwner());
+    }
+
+    // Data customer dari STS. Dokumen dibuat pemilik dengan ownerUid: null dan members: [].
+    match /customers/{cid} {
+      allow read: if isStaff() || (signedIn() && me() in resource.data.members);
+      allow create, delete: if isOwner();
+      // Pemilik bebas mengubah. Pelanggan hanya boleh mengklaim ID yang belum punya akun utama.
+      allow update: if isOwner()
+        || (verified()
+            && resource.data.get('ownerUid', null) == null
+            && changed().hasOnly(['ownerUid', 'ownerEmail', 'members', 'diklaim'])
+            && request.resource.data.ownerUid == me()
+            && request.resource.data.ownerEmail == request.auth.token.email
+            && request.resource.data.members == [me()]);
+
+      // Riwayat pembelian per customer
+      match /penjualan/{pid} {
+        allow read: if isStaff()
+          || (signedIn() && me() in get(/databases/$(database)/documents/customers/$(cid)).data.members);
+        allow write: if isOwner();
+      }
+    }
+
+    // Permintaan akses email tambahan ke ID customer. ID dokumen = <cid>_<uid>.
+    match /accessRequests/{rid} {
+      allow create: if verified()
+        && rid == request.resource.data.customerId + '_' + me()
+        && request.resource.data.uid == me()
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.status == 'menunggu'
+        && request.resource.data.keys().hasOnly(['customerId', 'uid', 'email', 'nama', 'perusahaan', 'status', 'dibuat'])
+        && str(request.resource.data.customerId, 40);
+      allow read: if isOwner() || (signedIn() && resource.data.uid == me());
+      allow update, delete: if isOwner();
+    }
+
+    // Request perbaikan. ID dokumen = nomor tiket.
+    match /perbaikan/{no} {
+      allow create: if verified()
+        && request.resource.data.uid == me()
+        && request.resource.data.no == no
+        && request.resource.data.status == 'Diajukan'
+        && request.resource.data.keys().hasOnly(['no', 'uid', 'email', 'nama', 'perusahaan', 'hp', 'customerId',
+             'tipe', 'serial', 'keluhan', 'status', 'catatan', 'riwayat', 'dibuat', 'diubah'])
+        && str(request.resource.data.tipe, 80)
+        && str(request.resource.data.serial, 60)
+        && str(request.resource.data.keluhan, 2000);
+      allow read: if isRepair() || (signedIn() && resource.data.uid == me());
+      allow update: if isRepair();
+      allow delete: if isOwner();
+    }
+
+    // Permintaan penawaran harga. ID dokumen = nomor permintaan.
+    match /penawaran/{no} {
+      allow create: if verified()
+        && request.resource.data.uid == me()
+        && request.resource.data.no == no
+        && request.resource.data.status == 'Diajukan'
+        && request.resource.data.items is list
+        && request.resource.data.items.size() >= 1
+        && request.resource.data.items.size() <= 30
+        && request.resource.data.keys().hasOnly(['no', 'uid', 'email', 'nama', 'perusahaan', 'hp', 'customerId',
+             'items', 'catatan', 'status', 'dibuat', 'diubah'])
+        && optStr(request.resource.data, 'catatan', 1000);
+      allow read: if isSales() || (signedIn() && resource.data.uid == me());
+      // Sales mengisi harga. Pelanggan hanya bisa menerima atau menolak penawaran yang sudah dikirim.
+      allow update: if isSales()
+        || (signedIn() && resource.data.uid == me()
+            && resource.data.status == 'Penawaran dikirim'
+            && request.resource.data.status in ['Diterima', 'Ditolak']
+            && changed().hasOnly(['status', 'diubah', 'dijawab']));
+      allow delete: if isOwner();
+    }
+
+    // Daftar tipe produk untuk dropdown penawaran
+    match /produk/{id} {
+      allow read: if signedIn();
+      allow write: if isOwner();
+    }
+
+    // Staf dan pengaturan
+    match /staff/{uid} {
+      allow read: if signedIn() && (me() == uid || isStaff());
+      allow write: if isOwner();
+    }
+    match /settings/{doc} {
+      allow read: if isStaff();
+      allow write: if isOwner();
+    }
+  }
+}

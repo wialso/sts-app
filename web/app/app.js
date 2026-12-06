@@ -1,0 +1,448 @@
+/* Aplikasi pelanggan STS Surabaya: menu, akun, riwayat pembelian, request perbaikan, permintaan penawaran. */
+(function () {
+  'use strict';
+  var B = window.STS;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var view = $('#view');
+  var USER = null, READY = false, PROFIL = null;
+
+  // ---------- util ----------
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+  function tgl(d) {
+    if (!d) return '–';
+    if (typeof d === 'string') { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d); if (!m) return esc(d); d = new Date(+m[1], +m[2] - 1, +m[3]); }
+    return d.getDate() + ' ' + BLN[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  function tglJam(d) { return d ? tgl(d) + ', ' + String(d.getHours()).padStart(2, '0') + '.' + String(d.getMinutes()).padStart(2, '0') : '–'; }
+  var rp = new Intl.NumberFormat('id-ID');
+  function rupiah(n) { return 'Rp ' + rp.format(Math.round(n)); }
+  function nomor(prefix) {
+    var a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', s = '', d = new Date();
+    for (var i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)];
+    return prefix + '-' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + s;
+  }
+  function normId(s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); }
+  function toast(m) {
+    var t = $('#toast'); t.textContent = m; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(function () { t.hidden = true; }, 3200);
+  }
+  function tanya(msg, ya) {
+    return new Promise(function (res) {
+      var d = $('#dlg'); $('#dmsg').textContent = msg; $('#dyes').textContent = ya || 'Ya'; d.hidden = false;
+      function done(v) { d.hidden = true; $('#dyes').onclick = $('#dno').onclick = null; res(v); }
+      $('#dyes').onclick = function () { done(true); }; $('#dno').onclick = function () { done(false); };
+    });
+  }
+  function go(h) { location.hash = h; }
+  function setTop(title, back) {
+    $('#ttl').textContent = title || '';
+    var b = $('#back'); b.hidden = !back; b.onclick = function () { if (history.length > 1) history.back(); else go(back); };
+    $('#akun').hidden = !USER || location.hash === '#/akun';
+  }
+  function busy(form, on) { $$('button,input,select,textarea', form).forEach(function (el) { el.disabled = on; }); }
+  function errBox(form, msg) { var e = $('.err', form); if (e) { e.textContent = msg || ''; e.hidden = !msg; } }
+  function garansi(p) {
+    if (!p.tanggal || !p.garansiBulan) return { cls: 'c-mut', txt: 'Garansi: tidak ada data' };
+    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p.tanggal); if (!m) return { cls: 'c-mut', txt: 'Garansi: tidak ada data' };
+    var end = new Date(+m[1], +m[2] - 1 + Number(p.garansiBulan), +m[3]);
+    var now = new Date(); now.setHours(0, 0, 0, 0);
+    return end >= now ? { cls: 'c-ok', txt: 'Garansi aktif s.d. ' + tgl(end) } : { cls: 'c-no', txt: 'Garansi habis ' + tgl(end) };
+  }
+  var ST_CLS = {
+    'Diajukan': 'c-info', 'Diproses': 'c-wait', 'Menunggu unit': 'c-wait', 'Diperbaiki': 'c-wait', 'Selesai': 'c-ok', 'Dibatalkan': 'c-mut',
+    'Penawaran dikirim': 'c-ok', 'Diterima': 'c-ok', 'Ditolak': 'c-no', 'Kedaluwarsa': 'c-mut', 'menunggu': 'c-wait', 'disetujui': 'c-ok', 'ditolak': 'c-no',
+  };
+  function chip(s, label) { return '<span class="chip ' + (ST_CLS[s] || 'c-mut') + '">' + esc(label || s) + '</span>'; }
+  function hitung(q) {
+    var sub = 0;
+    (q.items || []).forEach(function (it) { if (typeof it.harga === 'number') sub += it.harga * (Number(it.qty) || 0); });
+    var pp = Number(q.ppnPersen) || 0, ppn = Math.round(sub * pp / 100);
+    return { sub: sub, pp: pp, ppn: ppn, tot: sub + ppn };
+  }
+  function loading() { view.innerHTML = '<p class="mut">Memuat…</p>'; }
+  function gagal(e) { view.innerHTML = '<div class="note warn">' + esc(e.message || e) + '</div><p style="margin-top:12px"><button class="btn sec" type="button" onclick="location.reload()">Muat ulang</button></p>'; }
+  async function profil() { if (!PROFIL) PROFIL = await B.profil(); return PROFIL; }
+
+  var IC = {
+    sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="5" rx="1"/><circle cx="12" cy="15.5" r="2.5"/></svg>',
+    riw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>',
+    rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
+    pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
+  };
+
+  // ---------- halaman ----------
+  var R = {};
+
+  R.home = function () {
+    setTop('', null);
+    var who = USER ? '<p class="mut small">Masuk sebagai ' + esc(USER.email) + '</p>' : '<p class="mut small"><a href="#/masuk">Masuk</a> atau <a href="#/daftar">daftar</a> untuk riwayat pembelian, request perbaikan, dan permintaan penawaran.</p>';
+    view.innerHTML = '<h1>STS Surabaya</h1>' + who +
+      '<nav class="tiles">' +
+      '<a class="tile" href="simulasi.html">' + IC.sim + '<b>Simulasi</b><span>Simulator keypad inverter LS Electric</span></a>' +
+      '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Unit, serial number, dan status garansi</span></a>' +
+      '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
+      '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
+      '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
+  };
+
+  R.masuk = function (next) {
+    setTop('Masuk', '#/');
+    view.innerHTML = '<h1>Masuk</h1><form id="f" novalidate>' +
+      '<label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required></label>' +
+      '<label>Password<input name="pass" type="password" autocomplete="current-password" required></label>' +
+      '<p class="err" hidden></p><button class="btn wide" type="submit">Masuk</button></form>' +
+      '<div class="links"><a href="#/daftar' + (next ? '?next=' + encodeURIComponent(next) : '') + '">Belum punya akun? Daftar</a><a href="#/lupa">Lupa password</a></div>';
+    var f = $('#f');
+    f.onsubmit = async function (e) {
+      e.preventDefault(); errBox(f); busy(f, true);
+      try { await B.masuk(f.email.value.trim(), f.pass.value); go(next || '#/'); }
+      catch (er) { errBox(f, er.message); busy(f, false); }
+    };
+  };
+
+  R.daftar = function (next) {
+    setTop('Daftar', '#/');
+    view.innerHTML = '<h1>Daftar akun</h1><form id="f" novalidate>' +
+      '<label>Nama<input name="nama" autocomplete="name" required maxlength="100"></label>' +
+      '<label>Perusahaan <small>(boleh dikosongkan)</small><input name="perusahaan" autocomplete="organization" maxlength="120"></label>' +
+      '<label>No. HP / WhatsApp<input name="hp" type="tel" autocomplete="tel" inputmode="tel" maxlength="30"></label>' +
+      '<label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required></label>' +
+      '<label>Password <small>minimal 6 karakter</small><input name="pass" type="password" autocomplete="new-password" required></label>' +
+      '<label>Ulangi password<input name="pass2" type="password" autocomplete="new-password" required></label>' +
+      '<p class="small mut">Data ini dipakai STS Surabaya untuk riwayat pembelian, perbaikan, dan penawaran Anda.</p>' +
+      '<p class="err" hidden></p><button class="btn wide" type="submit">Daftar</button></form>' +
+      '<div class="links"><a href="#/masuk">Sudah punya akun? Masuk</a></div>';
+    var f = $('#f');
+    f.onsubmit = async function (e) {
+      e.preventDefault(); errBox(f);
+      if (!f.nama.value.trim()) return errBox(f, 'Nama wajib diisi.');
+      if (f.pass.value !== f.pass2.value) return errBox(f, 'Password dan ulangi password tidak sama.');
+      busy(f, true);
+      try {
+        PROFIL = { nama: f.nama.value.trim(), perusahaan: f.perusahaan.value.trim(), hp: f.hp.value.trim() };
+        await B.daftar(f.email.value.trim(), f.pass.value, PROFIL);
+        go(next || '#/');
+      } catch (er) { errBox(f, er.message); busy(f, false); }
+    };
+  };
+
+  R.lupa = function () {
+    setTop('Lupa password', '#/masuk');
+    view.innerHTML = '<h1>Lupa password</h1><p class="mut">Link untuk membuat password baru akan dikirim ke email Anda.</p><form id="f" novalidate>' +
+      '<label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required></label>' +
+      '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim link</button></form>';
+    var f = $('#f');
+    f.onsubmit = async function (e) {
+      e.preventDefault(); errBox(f); busy(f, true);
+      try { await B.lupa(f.email.value.trim()); view.innerHTML = '<h1>Cek email Anda</h1><p>Jika email terdaftar, link untuk membuat password baru sudah dikirim. Periksa juga folder spam.</p><p><a class="btn sec" href="#/masuk">Kembali ke Masuk</a></p>'; }
+      catch (er) { errBox(f, er.message); busy(f, false); }
+    };
+  };
+
+  R.verifikasi = function () {
+    setTop('Verifikasi email', '#/');
+    view.innerHTML = '<h1>Verifikasi email</h1><p>Link verifikasi sudah dikirim ke <b>' + esc(USER.email) + '</b>. Buka email tersebut dan tekan link-nya, lalu kembali ke sini.</p>' +
+      '<p class="mut small">Tidak menemukan email? Periksa folder spam.</p>' +
+      '<p class="err" id="ve" hidden></p><div class="row" style="flex-direction:column">' +
+      '<button class="btn" id="cek" type="button">Saya sudah verifikasi</button>' +
+      '<button class="btn sec" id="ulang" type="button">Kirim ulang link</button>' +
+      '<button class="btn sec" id="out" type="button">Keluar</button></div>';
+    var ve = $('#ve');
+    $('#cek').onclick = async function () {
+      ve.hidden = true;
+      try { USER = await B.muatUlang(); if (USER.emailVerified) { toast('Email terverifikasi.'); route(); } else { ve.textContent = 'Email belum terverifikasi. Tekan link di email terlebih dahulu.'; ve.hidden = false; } }
+      catch (er) { ve.textContent = er.message; ve.hidden = false; }
+    };
+    $('#ulang').onclick = async function () {
+      try { await B.kirimVerifikasi(); toast('Link verifikasi dikirim ulang.'); } catch (er) { ve.textContent = er.message; ve.hidden = false; }
+    };
+    $('#out').onclick = function () { B.keluar(); go('#/'); };
+  };
+
+  // ----- Riwayat pembelian -----
+  R.riwayat = async function () {
+    setTop('Riwayat pembelian', '#/'); loading();
+    try {
+      var cs = await B.customersSaya(), ak = await B.permintaanAkses();
+      var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
+      var h = '<h1>Riwayat pembelian</h1>';
+      for (var i = 0; i < cs.length; i++) {
+        var c = cs[i], ps = await B.penjualan(c.id);
+        ps.sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)); });
+        h += '<h2>' + esc(c.nama || c.id) + ' <span class="mut small">(' + esc(c.id) + ')</span></h2>';
+        if (!ps.length) h += '<p class="mut">Belum ada data pembelian.</p>';
+        ps.forEach(function (p) {
+          var g = garansi(p);
+          h += '<div class="card"><div class="hd"><h3>' + esc(p.tipe) + '</h3></div>' +
+            '<dl class="kv"><dt>Serial</dt><dd>' + esc(p.serial) + '</dd><dt>Tanggal beli</dt><dd>' + tgl(p.tanggal) + '</dd>' +
+            (p.invoice ? '<dt>Invoice</dt><dd>' + esc(p.invoice) + '</dd>' : '') + '</dl>' +
+            '<p style="margin:8px 0 0">' + chip('', g.txt).replace('c-mut', g.cls) + '</p></div>';
+        });
+      }
+      if (pend.length) {
+        h += '<h2>Permintaan akses</h2>';
+        pend.forEach(function (a) {
+          h += '<div class="card"><div class="hd"><h3>' + esc(a.customerId) + '</h3>' + chip(a.status, a.status === 'menunggu' ? 'Menunggu STS' : 'Ditolak') + '</div>' +
+            '<p class="mut small" style="margin:4px 0 0">' + (a.status === 'menunggu' ? 'ID ini sudah terhubung ke akun lain atau belum terdaftar. STS Surabaya akan memeriksa permintaan Anda.' : 'Permintaan tidak disetujui. Hubungi STS Surabaya bila ada pertanyaan.') + '</p></div>';
+        });
+      }
+      h += '<h2>' + (cs.length ? 'Tambah ID Customer lain' : 'Hubungkan ID Customer') + '</h2>' +
+        (cs.length ? '' : '<p class="mut">Masukkan ID Customer yang diberikan STS Surabaya untuk menampilkan riwayat pembelian dan status garansi unit Anda.</p>') +
+        '<form id="f" novalidate><label>ID Customer<input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T1FJLDJSD"></label>' +
+        '<p class="err" hidden></p><button class="btn" type="submit">Hubungkan</button></form>';
+      view.innerHTML = h;
+      var f = $('#f');
+      f.onsubmit = async function (e) {
+        e.preventDefault(); errBox(f);
+        var cid = normId(f.cid.value);
+        if (!/^[A-Z0-9._-]{3,40}$/.test(cid)) return errBox(f, 'ID Customer hanya berisi huruf dan angka.');
+        if (cs.some(function (c) { return c.id === cid; })) return errBox(f, 'ID ini sudah terhubung ke akun Anda.');
+        busy(f, true);
+        try {
+          var r = await B.klaimCustomer(cid, await profil());
+          toast(r === 'terhubung' ? 'ID Customer terhubung.' : 'Permintaan akses dikirim ke STS Surabaya.');
+          R.riwayat();
+        } catch (er) { errBox(f, er.message); busy(f, false); }
+      };
+    } catch (e) { gagal(e); }
+  };
+
+  // ----- Request perbaikan -----
+  R.perbaikan = async function () {
+    setTop('Request perbaikan', '#/'); loading();
+    try {
+      var xs = await B.perbaikanSaya();
+      var h = '<div class="hd"><h1>Request perbaikan</h1></div><p><a class="btn wide" href="#/perbaikan/baru">Buat request perbaikan</a></p>';
+      if (!xs.length) h += '<p class="empty">Belum ada request perbaikan.</p>';
+      xs.forEach(function (x) {
+        h += '<a class="card" href="#/perbaikan/' + encodeURIComponent(x.no) + '"><div class="hd"><h3>' + esc(x.tipe) + '</h3>' + chip(x.status) + '</div>' +
+          '<dl class="kv"><dt>No. tiket</dt><dd>' + esc(x.no) + '</dd><dt>Serial</dt><dd>' + esc(x.serial) + '</dd><dt>Diajukan</dt><dd>' + tgl(x.dibuat) + '</dd></dl></a>';
+      });
+      view.innerHTML = h;
+    } catch (e) { gagal(e); }
+  };
+
+  R.perbaikanBaru = async function () {
+    setTop('Request perbaikan baru', '#/perbaikan'); loading();
+    try {
+      var units = [], cs = await B.customersSaya();
+      for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) { units.push({ cid: cs[i].id, tipe: p.tipe, serial: p.serial }); });
+      var opt = units.map(function (u, i) { return '<option value="' + i + '">' + esc(u.tipe + ' · ' + u.serial) + '</option>'; }).join('');
+      view.innerHTML = '<h1>Request perbaikan baru</h1><form id="f" novalidate>' +
+        (units.length ? '<label>Unit<select name="unit"><option value="">Pilih dari riwayat pembelian…</option>' + opt + '<option value="x">Unit lain (isi sendiri)</option></select></label>' : '') +
+        '<label>Tipe unit<input name="tipe" maxlength="80" placeholder="Contoh: LSLV0008M100-1EOFNS" autocapitalize="characters" spellcheck="false"></label>' +
+        '<label>Serial number<input name="serial" maxlength="60" autocapitalize="characters" spellcheck="false"></label>' +
+        '<label>Keluhan <small>gejala, kode trip/error di layar, kondisi saat terjadi</small><textarea name="keluhan" maxlength="2000"></textarea></label>' +
+        '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request</button></form>';
+      var f = $('#f'), cidPilih = '';
+      if (f.unit) f.unit.onchange = function () {
+        var u = units[f.unit.value];
+        if (u) { f.tipe.value = u.tipe; f.serial.value = u.serial; cidPilih = u.cid; } else { cidPilih = ''; if (f.unit.value === 'x') { f.tipe.value = ''; f.serial.value = ''; f.tipe.focus(); } }
+        f.tipe.readOnly = f.serial.readOnly = !!u;
+      };
+      f.onsubmit = async function (e) {
+        e.preventDefault(); errBox(f);
+        var tipe = f.tipe.value.trim(), serial = normId(f.serial.value), kel = f.keluhan.value.trim();
+        if (!tipe || !serial) return errBox(f, 'Tipe unit dan serial number wajib diisi.');
+        if (!kel) return errBox(f, 'Keluhan wajib diisi.');
+        busy(f, true);
+        try {
+          var p = await profil(), no = nomor('SRV');
+          await B.buatPerbaikan({ no: no, tipe: tipe, serial: serial, keluhan: kel, customerId: cidPilih || (cs[0] && cs[0].id) || '', nama: p.nama || '', perusahaan: p.perusahaan || '', hp: p.hp || '' });
+          toast('Request perbaikan terkirim.'); location.replace('#/perbaikan/' + encodeURIComponent(no));
+        } catch (er) { errBox(f, er.message); busy(f, false); }
+      };
+    } catch (e) { gagal(e); }
+  };
+
+  R.perbaikanDetail = async function (no) {
+    setTop(no, '#/perbaikan'); loading();
+    try {
+      var x = (await B.perbaikanSaya()).filter(function (r) { return r.no === no; })[0];
+      if (!x) { view.innerHTML = '<p class="empty">Data tidak ditemukan.</p>'; return; }
+      var h = '<div class="hd"><h1>' + esc(x.tipe) + '</h1>' + chip(x.status) + '</div>' +
+        '<div class="card"><dl class="kv"><dt>No. tiket</dt><dd>' + esc(x.no) + '</dd><dt>Serial</dt><dd>' + esc(x.serial) + '</dd>' +
+        '<dt>Diajukan</dt><dd>' + tglJam(x.dibuat) + '</dd><dt>Diperbarui</dt><dd>' + tglJam(x.diubah) + '</dd></dl></div>' +
+        '<h2>Keluhan</h2><div class="card syarat">' + esc(x.keluhan) + '</div>';
+      if (x.catatan) h += '<h2>Catatan STS Surabaya</h2><div class="note syarat">' + esc(x.catatan) + '</div>';
+      if (x.riwayat && x.riwayat.length) {
+        h += '<h2>Riwayat status</h2><ul class="tl">' + x.riwayat.map(function (r) {
+          var w = r.waktu && r.waktu.toDate ? r.waktu.toDate() : (r.waktu ? new Date(r.waktu) : null);
+          return '<li><b>' + esc(r.status) + '</b> <span class="mut">' + tglJam(w) + '</span>' + (r.catatan ? '<br>' + esc(r.catatan) : '') + '</li>';
+        }).join('') + '</ul>';
+      }
+      view.innerHTML = h;
+    } catch (e) { gagal(e); }
+  };
+
+  // ----- Permintaan penawaran -----
+  R.penawaran = async function () {
+    setTop('Permintaan penawaran', '#/'); loading();
+    try {
+      var xs = await B.penawaranSaya();
+      var h = '<h1>Permintaan penawaran</h1><p><a class="btn wide" href="#/penawaran/baru">Buat permintaan penawaran</a></p>';
+      if (!xs.length) h += '<p class="empty">Belum ada permintaan penawaran.</p>';
+      xs.forEach(function (x) {
+        var n = (x.items || []).length, t = hitung(x);
+        h += '<a class="card" href="#/penawaran/' + encodeURIComponent(x.no) + '"><div class="hd"><h3>' + esc(x.no) + '</h3>' + chip(x.status) + '</div>' +
+          '<dl class="kv"><dt>Item</dt><dd>' + n + ' item: ' + esc((x.items || []).map(function (i) { return i.tipe; }).join(', ')) + '</dd>' +
+          '<dt>Diajukan</dt><dd>' + tgl(x.dibuat) + '</dd>' + (x.status !== 'Diajukan' && t.tot ? '<dt>Total</dt><dd>' + rupiah(t.tot) + '</dd>' : '') + '</dl></a>';
+      });
+      view.innerHTML = h;
+    } catch (e) { gagal(e); }
+  };
+
+  R.penawaranBaru = async function () {
+    setTop('Permintaan penawaran baru', '#/penawaran'); loading();
+    try {
+      var produk = await B.produk(), cs = await B.customersSaya();
+      var LAIN = '__lain';
+      view.innerHTML = '<h1>Permintaan penawaran</h1><p class="mut small">Pilih tipe produk dan jumlahnya. Harga akan diisi oleh STS Surabaya.</p>' +
+        '<form id="f" novalidate><div id="items" style="display:flex;flex-direction:column;gap:10px"></div>' +
+        '<button class="btn sec" type="button" id="add">+ Tambah item</button>' +
+        '<label>Catatan <small>(boleh dikosongkan) mis. lokasi pengiriman, kebutuhan waktu</small><textarea name="catatan" maxlength="1000"></textarea></label>' +
+        '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim permintaan</button></form>';
+      var box = $('#items');
+      var opts = '<option value="">Pilih tipe produk…</option>' + produk.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('') + '<option value="' + LAIN + '">Lainnya (isi sendiri)</option>';
+      function addItem() {
+        var d = document.createElement('div'); d.className = 'item';
+        d.innerHTML = '<div class="row2"><label>Tipe produk<select class="tp">' + opts + '</select></label><label>Qty<input class="qty" type="number" inputmode="numeric" min="1" max="9999" value="1"></label></div>' +
+          '<label class="lainL" hidden>Tipe / deskripsi produk<input class="lain" maxlength="120" placeholder="Contoh: Servo 750 W seri L7C"></label>' +
+          '<button class="del" type="button">Hapus item</button>';
+        $('.tp', d).onchange = function () { var on = this.value === LAIN; $('.lainL', d).hidden = !on; if (on) $('.lain', d).focus(); };
+        $('.del', d).onclick = function () { if ($$('.item', box).length > 1) d.remove(); };
+        box.appendChild(d);
+      }
+      addItem();
+      $('#add').onclick = function () { if ($$('.item', box).length < 30) addItem(); };
+      var f = $('#f');
+      f.onsubmit = async function (e) {
+        e.preventDefault(); errBox(f);
+        var items = [], bad = '';
+        $$('.item', box).forEach(function (d, i) {
+          var tp = $('.tp', d).value, lain = tp === LAIN, tipe = lain ? $('.lain', d).value.trim() : tp, qty = parseInt($('.qty', d).value, 10);
+          if (!tipe) bad = bad || 'Item ' + (i + 1) + ': tipe produk belum diisi.';
+          else if (!(qty >= 1 && qty <= 9999)) bad = bad || 'Item ' + (i + 1) + ': qty tidak valid.';
+          items.push({ tipe: tipe, qty: qty, lainnya: lain });
+        });
+        if (bad) return errBox(f, bad);
+        busy(f, true);
+        try {
+          var p = await profil(), no = nomor('RFQ');
+          await B.buatPenawaran({ no: no, items: items, catatan: f.catatan.value.trim(), customerId: (cs[0] && cs[0].id) || '', nama: p.nama || '', perusahaan: p.perusahaan || '', hp: p.hp || '' });
+          toast('Permintaan penawaran terkirim.'); location.replace('#/penawaran/' + encodeURIComponent(no));
+        } catch (er) { errBox(f, er.message); busy(f, false); }
+      };
+    } catch (e) { gagal(e); }
+  };
+
+  R.penawaranDetail = async function (no) {
+    setTop(no, '#/penawaran'); loading();
+    try {
+      var x = (await B.penawaranSaya()).filter(function (r) { return r.no === no; })[0];
+      if (!x) { view.innerHTML = '<p class="empty">Data tidak ditemukan.</p>'; return; }
+      var ada = ['Penawaran dikirim', 'Diterima', 'Ditolak', 'Kedaluwarsa'].indexOf(x.status) >= 0, t = hitung(x);
+      var h = '<div class="hd"><h1>' + (ada ? 'Penawaran harga' : 'Permintaan penawaran') + '</h1>' + chip(x.status) + '</div>' +
+        '<div class="card"><dl class="kv"><dt>No.</dt><dd>' + esc(x.no) + '</dd><dt>Tanggal</dt><dd>' + tgl(x.dibuat) + '</dd>' +
+        (x.customerId ? '<dt>ID Customer</dt><dd>' + esc(x.customerId) + '</dd>' : '') +
+        (ada && x.berlaku ? '<dt>Berlaku s.d.</dt><dd>' + tgl(x.berlaku) + '</dd>' : '') + '</dl></div>';
+      h += '<div class="card"><table class="qt"><thead><tr><th>Item</th><th class="n">' + (ada ? 'Jumlah' : 'Qty') + '</th></tr></thead><tbody>';
+      (x.items || []).forEach(function (it, i) {
+        var hs = typeof it.harga === 'number';
+        var desc = '<b>' + (i + 1) + '. ' + esc(it.tipe) + '</b>' + (it.lainnya ? ' <span class="mut small">(isian sendiri)</span>' : '');
+        if (ada) desc += '<br><span class="mut">' + esc(it.qty) + ' × ' + (hs ? rupiah(it.harga) : 'harga belum ada') + '</span>';
+        if (it.ket) desc += '<br><span class="small c-wait">' + esc(it.ket) + '</span>';
+        h += '<tr><td>' + desc + '</td><td class="n">' + (ada ? (hs ? rupiah(it.harga * it.qty) : '–') : esc(it.qty)) + '</td></tr>';
+      });
+      h += '</tbody>';
+      if (ada) h += '<tfoot><tr><td class="n">Subtotal</td><td class="n">' + rupiah(t.sub) + '</td></tr>' +
+        '<tr><td class="n">PPN' + (t.pp ? ' ' + String(t.pp).replace('.', ',') + '%' : '') + '</td><td class="n">' + rupiah(t.ppn) + '</td></tr>' +
+        '<tr class="tot"><td class="n">Total</td><td class="n">' + rupiah(t.tot) + '</td></tr></tfoot>';
+      h += '</table></div>';
+      if (x.catatan) h += '<h2>Catatan Anda</h2><div class="card syarat">' + esc(x.catatan) + '</div>';
+      if (ada && x.syarat) h += '<h2>Keterangan / Syarat dan Ketentuan</h2><div class="card syarat">' + esc(x.syarat) + '</div>';
+      if (x.status === 'Diajukan') h += '<div class="note">Permintaan sedang diproses STS Surabaya. Penawaran harga akan tampil di halaman ini.</div>';
+      if (x.status === 'Penawaran dikirim') h += '<div class="row" style="margin-top:14px"><button class="btn red" id="tolak" type="button">Tolak</button><button class="btn" id="terima" type="button">Terima</button></div>';
+      view.innerHTML = h;
+      async function jawab(st) {
+        if (!(await tanya(st === 'Diterima' ? 'Terima penawaran ' + x.no + '?\nTotal ' + rupiah(t.tot) + '.' : 'Tolak penawaran ' + x.no + '?', st === 'Diterima' ? 'Terima' : 'Tolak'))) return;
+        try { await B.jawabPenawaran(x.no, st); toast(st === 'Diterima' ? 'Penawaran diterima. STS Surabaya akan menghubungi Anda.' : 'Penawaran ditolak.'); R.penawaranDetail(no); }
+        catch (er) { toast(er.message); }
+      }
+      if ($('#terima')) { $('#terima').onclick = function () { jawab('Diterima'); }; $('#tolak').onclick = function () { jawab('Ditolak'); }; }
+    } catch (e) { gagal(e); }
+  };
+
+  // ----- Akun -----
+  R.akun = async function () {
+    setTop('Akun', '#/'); loading();
+    try {
+      var p = await profil();
+      view.innerHTML = '<h1>Akun</h1><p class="mut">' + esc(USER.email) + '</p><form id="f" novalidate>' +
+        '<label>Nama<input name="nama" maxlength="100" value="' + esc(p.nama) + '"></label>' +
+        '<label>Perusahaan<input name="perusahaan" maxlength="120" value="' + esc(p.perusahaan) + '"></label>' +
+        '<label>No. HP / WhatsApp<input name="hp" type="tel" maxlength="30" value="' + esc(p.hp) + '"></label>' +
+        '<p class="err" hidden></p><button class="btn" type="submit">Simpan profil</button></form>' +
+        '<h2>Keamanan</h2><div class="row" style="flex-direction:column">' +
+        '<button class="btn sec" id="pw" type="button">Kirim link ganti password ke email</button>' +
+        '<button class="btn sec" id="out" type="button">Keluar</button></div>' +
+        '<h2>Hapus akun</h2><p class="mut small">Akun dan profil Anda dihapus. Riwayat pembelian tetap tersimpan di STS Surabaya dan bisa dihubungkan lagi dengan akun baru.</p>' +
+        '<form id="fd" novalidate><label>Password<input name="pass" type="password" autocomplete="current-password"></label><p class="err" hidden></p><button class="btn red" type="submit">Hapus akun saya</button></form>';
+      var f = $('#f');
+      f.onsubmit = async function (e) {
+        e.preventDefault(); errBox(f); busy(f, true);
+        try { PROFIL = { nama: f.nama.value.trim(), perusahaan: f.perusahaan.value.trim(), hp: f.hp.value.trim() }; await B.simpanProfil(PROFIL); toast('Profil disimpan.'); }
+        catch (er) { errBox(f, er.message); }
+        busy(f, false);
+      };
+      $('#pw').onclick = async function () { try { await B.lupa(USER.email); toast('Link ganti password dikirim ke ' + USER.email + '.'); } catch (er) { toast(er.message); } };
+      $('#out').onclick = async function () { await B.keluar(); PROFIL = null; go('#/'); };
+      var fd = $('#fd');
+      fd.onsubmit = async function (e) {
+        e.preventDefault(); errBox(fd);
+        if (!fd.pass.value) return errBox(fd, 'Masukkan password untuk konfirmasi.');
+        if (!(await tanya('Hapus akun ' + USER.email + '? Tindakan ini tidak bisa dibatalkan.', 'Hapus'))) return;
+        busy(fd, true);
+        try { await B.hapusAkun(fd.pass.value); PROFIL = null; toast('Akun dihapus.'); go('#/'); }
+        catch (er) { errBox(fd, er.message); busy(fd, false); }
+      };
+    } catch (e) { gagal(e); }
+  };
+
+  // ---------- router ----------
+  var PERLU_LOGIN = { riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1 };
+  function route() {
+    if (!READY) return;
+    var h = location.hash.replace(/^#\/?/, ''), q = '';
+    var qi = h.indexOf('?'); if (qi >= 0) { q = h.slice(qi + 1); h = h.slice(0, qi); }
+    var parts = h.split('/').map(decodeURIComponent), p0 = parts[0] || '';
+    var next = (/(?:^|&)next=([^&]*)/.exec(q) || [])[1];
+    next = next ? decodeURIComponent(next) : '';
+    window.scrollTo(0, 0);
+    if (PERLU_LOGIN[p0]) {
+      if (!USER) return R.masuk('#/' + h);
+      if (!USER.emailVerified && p0 !== 'akun') return R.verifikasi();
+    }
+    if ((p0 === 'masuk' || p0 === 'daftar') && USER) return go(next || '#/');
+    switch (p0) {
+      case 'masuk': return R.masuk(next);
+      case 'daftar': return R.daftar(next);
+      case 'lupa': return R.lupa();
+      case 'riwayat': return R.riwayat();
+      case 'perbaikan': return parts[1] === 'baru' ? R.perbaikanBaru() : parts[1] ? R.perbaikanDetail(parts[1]) : R.perbaikan();
+      case 'penawaran': return parts[1] === 'baru' ? R.penawaranBaru() : parts[1] ? R.penawaranDetail(parts[1]) : R.penawaran();
+      case 'akun': return R.akun();
+      default: return R.home();
+    }
+  }
+  window.addEventListener('hashchange', route);
+  if (B.mode === 'uji') $('#uji').hidden = false;
+  B.onAuth(function (u) {
+    var was = USER && USER.uid;
+    USER = u; if (!u || (was && was !== u.uid)) PROFIL = null;
+    var first = !READY; READY = true;
+    if (first || !u || (was !== (u && u.uid))) route();
+  });
+})();
