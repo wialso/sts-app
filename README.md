@@ -110,7 +110,7 @@ Fungsi: `cekData`, `sinkronKunjungan`, `pasangJadwal` (tiap jam), `hapusJadwal`,
   ikon `ic_stat_sts`, kanal `sts`. Setelah login dan izin notifikasi, token disimpan di `users/{uid}.fcmTokens` dan dihapus saat keluar.
 - Pengirim: `kirimNotifikasi` di `SinkronPenjualan.gs`, tiap 5 menit (paket Spark, tanpa Cloud Functions). Membaca dokumen yang
   `diubah` sejak pengecekan terakhir, menandai `notif` = status yang sudah diberi tahu.
-- Penerima: request perbaikan baru dan jawaban biaya -> repair + pemilik; perubahan status perbaikan, harga penawaran dikirim,
-  status request kunjungan, keputusan ID customer -> pelanggan; permintaan penawaran baru -> sales dengan kode marketing customer
+- Penerima: request perbaikan baru dan jawaban biaya -> repair + pemilik; perubahan status perbaikan dan harga penawaran dikirim -> pembuat + semua akun
+  dalam ID Customer yang sama; status request kunjungan dan keputusan ID customer -> akun pembuat; permintaan penawaran baru -> sales dengan kode marketing customer
   + pemilik (tanpa ID Customer: semua staf); penawaran diterima/ditolak -> sales pengirim harga + sales kode + pemilik;
   request kunjungan baru -> semua staf; permintaan ID customer -> pemilik.

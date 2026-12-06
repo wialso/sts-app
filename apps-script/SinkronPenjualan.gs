@@ -491,6 +491,19 @@ function penerimaStaf_(jenis, x, cache) {
   });
   return out;
 }
+/** Pelanggan penerima: pembuat dokumen + semua akun (members) yang terhubung ke ID Customer yang sama. */
+function pelanggan_(x, cache) {
+  var out = [x.uid];
+  if (x.customerId) {
+    cache.anggota = cache.anggota || {};
+    if (!cache.anggota[x.customerId]) {
+      var c = null; try { c = bacaDok_('customers/' + x.customerId); } catch (e) { c = null; }
+      cache.anggota[x.customerId] = (c && c.members) || [];
+    }
+    out = out.concat(cache.anggota[x.customerId]);
+  }
+  return out;
+}
 function kirimFcm_(token, judul, isi, link) {
   var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + PROJECT_ID + '/messages:send', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
@@ -538,7 +551,7 @@ function kirimNotifikasi() {
       if (x.status === 'Diajukan') kirimKe_(penerimaStaf_('repair', x, cache), 'Request perbaikan baru', x.no + ' · ' + x.tipe + ' SN ' + x.serial + ' · ' + siapa, link, n);
       else if (x.status === 'Penawaran disetujui' || x.status === 'Penawaran ditolak')
         kirimKe_(penerimaStaf_('repair', x, cache), 'Biaya perbaikan ' + (x.status === 'Penawaran disetujui' ? 'disetujui' : 'ditolak'), x.no + ' · ' + x.tipe + ' · ' + siapa, link, n);
-      else kirimKe_([x.uid], 'Perbaikan ' + x.no, (LBL_SRV[x.status] || x.status) + (x.status === 'Penawaran biaya' && x.biaya ? ': Rp ' + String(Math.round(Number(x.biaya))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '') + ' · ' + x.tipe, link, n);
+      else kirimKe_(pelanggan_(x, cache), 'Perbaikan ' + x.no, (LBL_SRV[x.status] || x.status) + (x.status === 'Penawaran biaya' && x.biaya ? ': Rp ' + String(Math.round(Number(x.biaya))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '') + ' · ' + x.tipe, link, n);
       tandai_(x._name, x.status); n.kejadian++;
     });
 
@@ -546,7 +559,7 @@ function kirimNotifikasi() {
       if (!x.status || x.notif === x.status) return;
       var link = '#/penawaran/' + x._id, siapa = x.perusahaan || x.nama || x.email || '';
       if (x.status === 'Diajukan') kirimKe_(penerimaStaf_('sales', x, cache), 'Permintaan penawaran baru', x.no + ' · ' + x.items + ' item · ' + siapa + (x.customerId ? ' (' + x.customerId + ')' : ''), link, n);
-      else if (x.status === 'Penawaran dikirim') kirimKe_([x.uid], 'Penawaran harga ' + x.no, 'Penawaran harga sudah dikirim STS Surabaya.', link, n);
+      else if (x.status === 'Penawaran dikirim') kirimKe_(pelanggan_(x, cache), 'Penawaran harga ' + x.no, 'Penawaran harga sudah dikirim STS Surabaya.', link, n);
       else if (x.status === 'Diterima' || x.status === 'Ditolak') kirimKe_(penerimaStaf_('oleh', x, cache), 'Penawaran ' + (x.status === 'Diterima' ? 'diterima' : 'ditolak'), x.no + ' · ' + siapa, link, n);
       tandai_(x._name, x.status); n.kejadian++;
     });
