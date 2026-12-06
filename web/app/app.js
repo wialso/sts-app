@@ -161,6 +161,7 @@
       var cs = await B.customersSaya(), ak = await B.permintaanAkses();
       var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
       var h = '<h1>Riwayat pembelian</h1>';
+      if (cs.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Serial number, tipe, invoice, atau No. PO"></label><p class="mut small" id="qn" hidden></p>';
       for (var i = 0; i < cs.length; i++) {
         var c = cs[i], ps = await B.penjualan(c.id), inv = {}, order = [];
         ps.forEach(function (p) {
@@ -173,11 +174,11 @@
         if (!order.length) h += '<p class="mut">Belum ada data pembelian.</p>';
         order.forEach(function (k) {
           var v = inv[k];
-          h += '<div class="card"><div class="hd"><h3>' + esc(v.invoice || '–') + '</h3><span class="mut small">' + tgl(v.tanggal) + '</span></div>' +
+          h += '<div class="card inv" data-q="' + esc(((v.invoice || '') + ' ' + (v.noPo || '')).toLowerCase()) + '"><div class="hd"><h3>' + esc(v.invoice || '–') + '</h3><span class="mut small">' + tgl(v.tanggal) + '</span></div>' +
             (v.noPo ? '<p class="mut small" style="margin:0">No. PO ' + esc(v.noPo) + '</p>' : '') +
             v.items.map(function (p) {
               var sr = (p.serials || (p.serial ? [p.serial] : [])).filter(Boolean);
-              return '<div class="li"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
+              return '<div class="li" data-q="' + esc([p.tipe, p.deskripsi, p.kodeBarang].concat(sr).join(' ').toLowerCase()) + '"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
                 '<dl class="kv"><dt>Jumlah</dt><dd>' + esc(p.qty == null ? '–' : p.qty) + '</dd>' +
                 (typeof p.hargaSatuan === 'number' ? '<dt>Harga satuan</dt><dd>' + rupiah(p.hargaSatuan) + ' <span class="mut small">(sebelum PPN)</span></dd>' : '') +
                 (sr.length ? '<dt>Serial</dt><dd>' + sr.map(esc).join('<br>') + '</dd>' : '') + '</dl></div>';
@@ -196,6 +197,16 @@
         '<form id="f" novalidate><label>ID Customer<input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T10111"></label>' +
         '<p class="err" hidden></p><button class="btn" type="submit">Hubungkan</button></form>';
       view.innerHTML = h;
+      var q = $('#q');
+      if (q) q.oninput = function () {
+        var t = q.value.trim().toLowerCase(), n = 0;
+        $$('.card.inv').forEach(function (c) {
+          var invHit = t && c.getAttribute('data-q').indexOf(t) >= 0, any = false;
+          $$('.li', c).forEach(function (li) { var hit = !t || invHit || li.getAttribute('data-q').indexOf(t) >= 0; li.hidden = !hit; if (hit) { any = true; n++; } });
+          c.hidden = !any;
+        });
+        var qn = $('#qn'); qn.hidden = !t; qn.textContent = n ? n + ' barang ditemukan.' : 'Tidak ada yang cocok dengan "' + q.value.trim() + '".';
+      };
       var f = $('#f');
       f.onsubmit = async function (e) {
         e.preventDefault(); errBox(f);
@@ -232,21 +243,28 @@
     try {
       var units = [], cs = await B.customersSaya();
       for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) {
-        (p.serials || (p.serial ? [p.serial] : [])).forEach(function (sn) { if (sn) units.push({ cid: cs[i].id, tipe: p.tipe, serial: sn }); });
+        (p.serials || (p.serial ? [p.serial] : [])).forEach(function (sn) { if (sn) units.push({ cid: cs[i].id, tipe: p.tipe, serial: normId(sn), invoice: p.invoice, tanggal: p.tanggal }); });
       });
       units.sort(function (a, b) { return a.tipe.localeCompare(b.tipe) || a.serial.localeCompare(b.serial); });
-      var opt = units.map(function (u, i) { return '<option value="' + i + '">' + esc(u.tipe + ' · ' + u.serial) + '</option>'; }).join('');
+      var dl = units.map(function (u) { return '<option value="' + esc(u.serial) + '">' + esc(u.tipe) + '</option>'; }).join('');
       view.innerHTML = '<h1>Request perbaikan baru</h1><form id="f" novalidate>' +
-        (units.length ? '<label>Unit<select name="unit"><option value="">Pilih dari riwayat pembelian…</option>' + opt + '<option value="x">Unit lain (isi sendiri)</option></select></label>' : '') +
+        '<label>Serial number' + (units.length ? ' <small>ketik untuk mencari unit dari riwayat pembelian</small>' : '') +
+        '<input name="serial" list="dlsn" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
+        '<datalist id="dlsn">' + dl + '</datalist><p class="note small" id="hit" hidden></p>' +
         '<label>Tipe unit<input name="tipe" maxlength="80" placeholder="Contoh: LSLV0008M100-1EOFNS" autocapitalize="characters" spellcheck="false"></label>' +
-        '<label>Serial number<input name="serial" maxlength="60" autocapitalize="characters" spellcheck="false"></label>' +
         '<label>Keluhan <small>gejala, kode trip/error di layar, kondisi saat terjadi</small><textarea name="keluhan" maxlength="2000"></textarea></label>' +
         '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request</button></form>';
-      var f = $('#f'), cidPilih = '';
-      if (f.unit) f.unit.onchange = function () {
-        var u = units[f.unit.value];
-        if (u) { f.tipe.value = u.tipe; f.serial.value = u.serial; cidPilih = u.cid; } else { cidPilih = ''; if (f.unit.value === 'x') { f.tipe.value = ''; f.serial.value = ''; f.tipe.focus(); } }
-        f.tipe.readOnly = f.serial.readOnly = !!u;
+      var f = $('#f'), cidPilih = '', auto = false;
+      f.serial.oninput = function () {
+        var sn = normId(f.serial.value), u = units.filter(function (x) { return x.serial === sn; })[0], hit = $('#hit');
+        if (u) {
+          f.tipe.value = u.tipe; cidPilih = u.cid; auto = true;
+          hit.textContent = 'Unit ditemukan: ' + u.tipe + (u.invoice ? ' · invoice ' + u.invoice : '') + (u.tanggal ? ' · ' + tgl(u.tanggal) : '');
+          hit.hidden = false;
+        } else {
+          if (auto) { f.tipe.value = ''; auto = false; }
+          cidPilih = ''; hit.hidden = true;
+        }
       };
       f.onsubmit = async function (e) {
         e.preventDefault(); errBox(f);

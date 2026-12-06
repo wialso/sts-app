@@ -107,6 +107,13 @@ window.STS = {
     } catch (e) {
       if (e.code !== 'permission-denied' && e.code !== 'not-found') throw e;
     }
+    // Klaim gagal: ID tidak ada, atau sudah dimiliki akun lain.
+    const ada = await getDoc(doc(db, 'customerIds', cid));
+    if (!ada.exists()) {
+      const e = new Error('ID Customer tidak ditemukan. Periksa kembali ID yang diberikan STS Surabaya.');
+      e.code = 'sts/id-tidak-ada';
+      throw e;
+    }
     await setDoc(doc(db, 'accessRequests', cid + '_' + u.uid), {
       customerId: cid, uid: u.uid, email: u.email, nama: profil.nama || '', perusahaan: profil.perusahaan || '',
       status: 'menunggu', dibuat: serverTimestamp(),

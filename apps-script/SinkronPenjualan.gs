@@ -2,7 +2,7 @@
  * Sinkron sheet "PJ LS" (spreadsheet PENJUALAN) ke Firestore aplikasi STS Surabaya.
  *
  * - Hanya MEMBACA sheet. Tidak mengubah isi sheet maupun AppSheet.
- * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama) dan customers/{ID}/penjualan/{LABEL}.
+ * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama), customerIds/{ID} (penanda) dan customers/{ID}/penjualan/{LABEL}.
  * - Yang dikirim hanya: invoice, tanggal, No PO, kode & nama barang, deskripsi, jumlah,
  *   harga satuan (HS, sebelum PPN), serial number. Kolom internal (marketing, komisi, poin,
  *   status bayar, subtotal, PPN, dll.) TIDAK dikirim.
@@ -198,6 +198,9 @@ function sinkronSekarang() {
         writes.push({ update: { name: DOCROOT + '/customers/' + cid, fields: fields_({ nama: d.cust[cid] }) }, updateMask: { fieldPaths: ['nama'] } });
         n.customer++;
       }
+      // penanda ID ada (tanpa data), agar aplikasi bisa memberi pesan "ID tidak ditemukan"
+      baru['I:' + cid] = '1';
+      if (st['I:' + cid] !== '1') writes.push({ update: { name: DOCROOT + '/customerIds/' + cid, fields: fields_({ ada: true }) } });
     });
     Object.keys(d.jual).forEach(function (id) {
       var j = d.jual[id], key = 'P:' + id, h = hash_(j) + '|' + j.cid;

@@ -68,3 +68,5 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .foot{margin-top:26px;font-size:12.5px;color:var(--mut);text-align:center}
 @media (min-width:600px){.tiles{grid-template-columns:repeat(4,1fr)}.top{padding:8px max(4vw,16px)}}
 .li{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
+.cari{margin:4px 0 6px}
+.cari input{background:#fff}

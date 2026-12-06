@@ -70,6 +70,7 @@
     permintaanAkses: function () { var d = load(); return wait(d.akses.filter(function (a) { return a.uid === d.sesi; }).map(clone)); },
     klaimCustomer: function (cid, profil) {
       var d = load(), c = d.customers[cid], u = cur();
+      if (!c) return fail('ID Customer tidak ditemukan. Periksa kembali ID yang diberikan STS Surabaya.');
       if (c && !c.ownerUid) { c.ownerUid = u.uid; c.ownerEmail = u.email; c.members = [u.uid]; save(); return wait('terhubung'); }
       d.akses = d.akses.filter(function (a) { return !(a.customerId === cid && a.uid === u.uid); });
       d.akses.push({ id: cid + '_' + u.uid, customerId: cid, uid: u.uid, email: u.email, nama: profil.nama, status: 'menunggu', dibuat: Date.now() });

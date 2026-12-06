@@ -54,6 +54,14 @@ service cloud.firestore {
       }
     }
 
+    // Penanda bahwa ID customer ada (tanpa data). Dipakai aplikasi untuk membedakan
+    // "ID tidak ditemukan" dari "ID sudah dipakai akun lain". Ditulis Apps Script.
+    match /customerIds/{cid} {
+      allow get: if verified();
+      allow list: if false;
+      allow write: if isOwner();
+    }
+
     // Permintaan akses email tambahan ke ID customer. ID dokumen = <cid>_<uid>.
     match /accessRequests/{rid} {
       allow create: if verified()
