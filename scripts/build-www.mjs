@@ -69,6 +69,13 @@ console.log('font lokal:', fontsOk ? 'ya' : 'tidak (tetap Google Fonts)');
 
 // --- backend Firebase ---
 // www/app/backend.js dari web/ adalah backend UJI (data lokal). Di sini diganti bundel Firebase.
+// Leaflet (peta Request kunjungan) disalin lokal agar tidak bergantung CDN; aplikasi memakai CDN bila tidak ada
+const leaflet = path.join(ROOT, 'node_modules', 'leaflet', 'dist');
+if (fs.existsSync(leaflet)) {
+  fs.cpSync(leaflet, path.join(OUT, 'vendor', 'leaflet'), { recursive: true });
+  console.log('leaflet: lokal');
+} else console.log('leaflet: CDN');
+
 const hasFb = fs.existsSync(path.join(ROOT, 'node_modules', 'firebase')) && fs.existsSync(path.join(ROOT, 'node_modules', 'esbuild'));
 if (hasFb) {
   const esbuild = await import('esbuild');

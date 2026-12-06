@@ -170,6 +170,24 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    // Request kunjungan teknisi dari calon pelanggan (tanpa ID Customer). ID dokumen = nomor KJG-…
+    match /requestKunjungan/{no} {
+      allow create: if verified()
+        && request.resource.data.uid == me()
+        && request.resource.data.no == no
+        && request.resource.data.status == 'Diajukan'
+        && request.resource.data.keys().hasOnly(['no', 'uid', 'email', 'nama', 'perusahaan', 'wa', 'cp', 'alamat',
+             'lat', 'lng', 'keperluan', 'status', 'dibuat', 'diubah'])
+        && str(request.resource.data.perusahaan, 120)
+        && str(request.resource.data.wa, 30)
+        && str(request.resource.data.cp, 100)
+        && str(request.resource.data.alamat, 500)
+        && optStr(request.resource.data, 'keperluan', 1000);
+      allow read: if isStaff() || (signedIn() && resource.data.uid == me());
+      allow update: if isStaff();
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == me());
+    }
+
     // Semua kunjungan teknisi untuk staf
     match /kunjunganSemua/{kid} {
       allow read: if isStaff();

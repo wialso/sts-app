@@ -192,6 +192,15 @@
       t = String(t || '').trim(); var U = t.toUpperCase();
       return wait(load().kunjungan.filter(function (k) { return k.woNo === U || k.sjr === t || k.customerId === U; }).map(clone));
     },
+    buatRequestKunjungan: function (data) {
+      var d = load(), u = cur(); d.reqKjg = d.reqKjg || [];
+      d.reqKjg.push(Object.assign({}, data, { id: data.no, uid: u.uid, email: u.email, status: 'Diajukan', dibuat: Date.now(), diubah: Date.now() }));
+      save(); return wait(data.no);
+    },
+    requestKunjunganSaya: function () { var d = load(); return wait((d.reqKjg || []).filter(function (x) { return x.uid === d.sesi; }).map(clone).reverse()); },
+    semuaRequestKunjungan: function () { return wait((load().reqKjg || []).map(clone).reverse()); },
+    statusRequestKunjungan: function (no, status, catatan) { var d = load(); (d.reqKjg || []).forEach(function (x) { if (x.no === no) { x.status = status; x.catatan = catatan || ''; x.diubah = Date.now(); } }); save(); return wait(); },
+    hapusRequestKunjungan: function (no) { var d = load(); d.reqKjg = (d.reqKjg || []).filter(function (x) { return x.no !== no; }); save(); return wait(); },
     aksesMenunggu: function () {
       var d = load();
       return wait(d.akses.filter(function (a) { return a.status === 'menunggu'; }).map(function (a) {

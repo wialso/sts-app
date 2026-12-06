@@ -133,6 +133,7 @@
     set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h4M19 6v4M16 14h5M16 18h5"/></svg>',
     cek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
     kjg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.6 3.5-6 7-6s6.4 2.4 7 6"/><path d="M16.5 3.5l3 3"/></svg>',
+    req: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
@@ -150,6 +151,7 @@
       '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Invoice, unit, dan serial number</span></a>' +
       '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
       '<a class="tile" href="#/kunjungan">' + IC.kjg + '<b>Riwayat kunjungan teknisi</b><span>Survey, setting, troubleshooting di lokasi</span></a>' +
+      '<a class="tile" href="#/request-kunjungan" id="tileReq"' + (USER ? ' hidden' : '') + '>' + IC.req + '<b>Request kunjungan</b><span>Kunjungan teknisi ke lokasi Anda</span></a>' +
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
       '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
       '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
@@ -157,6 +159,12 @@
       (st === 'pemilik' ? '<a class="tile" href="#/pengaturan">' + IC.set + '<b>Pengaturan staf</b><span>Peran staf dan kode marketing sales</span></a>' : '') +
       '<a class="tile" href="#/tentang">' + IC.info + '<b>Tentang</b><span>STS Surabaya, alamat, dan versi aplikasi</span></a>' +
       '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
+    // Request kunjungan: untuk akun yang belum punya ID Customer (dan staf untuk mengelola)
+    if (USER) (async function () {
+      var tampil = !!st;
+      if (!st) { try { tampil = !USER.emailVerified || !(await B.customersSaya()).length; } catch (e) { tampil = false; } }
+      var t = $('#tileReq'); if (t) t.hidden = !tampil;
+    })();
     if (st === 'pemilik') B.jumlahAksesMenunggu().then(function (n) { var b = $('#nAkses'); if (b && n) { b.textContent = n; b.hidden = false; } }).catch(function () {});
   };
 
@@ -936,22 +944,26 @@
     if (!m) return esc(s || '–');
     return tgl(s.slice(0, 10)) + (m[4] ? ', ' + m[4] + '.' + m[5] : '');
   }
+  // Satu titik di garis waktu kunjungan; detail muncul saat diketuk
   function kartuKunjungan(k, staf) {
     var q = [k.woNo, k.job, k.jobDetail, k.engineer, k.sjr, k.idDetail, staf ? k.customer + ' ' + k.customerId : ''].join(' ').toLowerCase();
-    return '<div class="card kjg" data-q="' + esc(q) + '"><div class="hd"><h3>' + esc(k.jobDetail || k.job || '–') + '</h3>' + (k.job ? chip('', k.job) : '') + '</div>' +
+    return '<li class="tli" data-q="' + esc(q) + '"><details class="kjg"><summary><span class="tw">' + tglWaktu(k.waktu) + '</span>' +
+      '<b class="tj">' + esc(k.jobDetail || k.job || '–') + '</b>' +
+      '<span class="mut small">' + esc([k.job, staf ? k.customer : '', k.engineer].filter(Boolean).join(' · ')) + '</span></summary><div class="kd">' +
       (staf ? '<p class="small" style="margin:0 0 4px"><b>' + esc(k.customer || '') + '</b> <span class="mut">(' + esc(k.customerId) + ')</span></p>' : '') +
       '<dl class="kv"><dt>Waktu kunjungan</dt><dd>' + tglWaktu(k.waktu) + '</dd><dt>No. WO</dt><dd>' + esc(k.woNo || '–') + '</dd>' +
       '<dt>Engineer</dt><dd>' + esc(k.engineer || '–') + '</dd>' + (k.teknisi ? '<dt>Teknisi (input)</dt><dd>' + esc(k.teknisi) + '</dd>' : '') +
       (k.sales ? '<dt>Sales</dt><dd>' + esc(k.sales) + '</dd>' : '') + (k.sjr ? '<dt>SJR reference</dt><dd>' + esc(k.sjr) + '</dd>' : '') +
       (k.cp || k.phone ? '<dt>Kontak</dt><dd>' + esc([k.cp, k.phone].filter(Boolean).join(' · ')) + '</dd>' : '') +
       (k.type ? '<dt>Tipe</dt><dd>' + esc(k.type) + '</dd>' : '') + (k.alamat ? '<dt>Alamat</dt><dd>' + esc(k.alamat) + '</dd>' : '') +
-      '<dt>ID detail</dt><dd class="mut">' + esc(k.idDetail || k.id) + '</dd></dl></div>';
+      '<dt>ID detail</dt><dd class="mut">' + esc(k.idDetail || k.id) + '</dd></dl></div></details></li>';
   }
+  function garisWaktu(ks, staf) { return '<ol class="tlk">' + ks.map(function (k) { return kartuKunjungan(k, staf); }).join('') + '</ol>'; }
   function urutKunjungan(xs) { return xs.sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); }); }
   function pasangSaringKunjungan(inp, daftarSaran, info) {
     function saring() {
       var t = inp.value.trim().toLowerCase(), n = 0;
-      $$('.card.kjg').forEach(function (c) { var hit = !t || c.dataset.q.indexOf(t) >= 0; c.hidden = !hit; if (hit) n++; });
+      $$('li.tli').forEach(function (c) { var hit = !t || c.dataset.q.indexOf(t) >= 0; c.hidden = !hit; if (hit) n++; });
       if (info) { info.hidden = !t; info.textContent = n ? n + ' kunjungan.' : 'Tidak ada yang cocok dengan "' + inp.value.trim() + '".'; }
     }
     inp.addEventListener('input', saring);
@@ -980,9 +992,9 @@
       for (var i = 0; i < cs.length; i++) {
         var ks = urutKunjungan(await B.kunjungan(cs[i].id)); semua = semua.concat(ks);
         isi += '<h2>' + esc(cs[i].nama || cs[i].id) + ' <span class="mut small">(' + esc(cs[i].id) + ')</span></h2>' +
-          (ks.length ? ks.map(function (k) { return kartuKunjungan(k, false); }).join('') : '<p class="mut">Belum ada data kunjungan.</p>');
+          (ks.length ? garisWaktu(ks, false) : '<p class="mut">Belum ada data kunjungan.</p>');
       }
-      if (semua.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="No. WO, jenis pekerjaan, engineer"></label><p class="mut small" id="qn" hidden></p>';
+      if (semua.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="No. WO, jenis pekerjaan, engineer"></label><p class="mut small" id="qn" hidden></p><p class="mut small">Ketuk kunjungan untuk melihat detail.</p>';
       view.innerHTML = h + isi;
       if ($('#q')) pasangSaringKunjungan($('#q'), saranKunjungan(semua), $('#qn'));
     } catch (e) { gagal(e); }
@@ -995,7 +1007,7 @@
     var daftar = r.daftar || [];
     h += '<form id="f" class="cariS" novalidate><label>Cari<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Nama customer, No. WO, SJR"></label><button class="btn sec" type="submit">Cari</button></form><div id="hasil"></div>' +
       '<details class="cust" id="terbaru" open><summary><span class="cn"><b>Kunjungan terbaru</b><span class="mut small">' + (r.terbaru || []).length + ' terakhir dari ' + (r.jumlah || 0) + ' kunjungan</span></span></summary><div class="cb">' +
-      urutKunjungan(r.terbaru || []).map(function (k) { return kartuKunjungan(k, true); }).join('') + '</div></details>' +
+      garisWaktu(urutKunjungan(r.terbaru || []), true) + '</div></details>' +
       '<h2>Semua customer <span class="mut small">(' + daftar.length + ')</span></h2><p class="mut small" id="sn" hidden></p>' +
       daftar.map(function (c) {
         return '<details class="cust kc" data-id="' + esc(c.id) + '" data-q="' + esc((c.id + ' ' + (c.nama || '')).toLowerCase()) + '"><summary><span class="cn"><b>' + esc(c.nama || c.id) + '</b><span class="mut small">' + esc(c.id) + ' · ' + c.n + ' kunjungan · terakhir ' + tglWaktu(c.akhir) + '</span></span></summary><div class="cb"></div></details>';
@@ -1005,7 +1017,7 @@
       d.addEventListener('toggle', async function () {
         if (!d.open || d.dataset.ok) return;
         var cb = $('.cb', d); cb.innerHTML = '<p class="mut small">Memuat…</p>';
-        try { var ks = urutKunjungan(await B.kunjunganCustomer(d.dataset.id)); cb.innerHTML = ks.length ? ks.map(function (k) { return kartuKunjungan(k, false); }).join('') : '<p class="mut">Belum ada data.</p>'; d.dataset.ok = '1'; }
+        try { var ks = urutKunjungan(await B.kunjunganCustomer(d.dataset.id)); cb.innerHTML = ks.length ? garisWaktu(ks, false) : '<p class="mut">Belum ada data.</p>'; d.dataset.ok = '1'; }
         catch (er) { cb.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
       });
     });
@@ -1037,9 +1049,142 @@
       try {
         var ks = urutKunjungan(await B.cariKunjungan(t));
         if (ks.length) { $$('details.kc').forEach(function (x) { x.hidden = true; }); $('#terbaru').hidden = true; $('#sn').hidden = true; }
-        box.innerHTML = ks.length ? '<p class="mut small">' + ks.length + ' kunjungan ditemukan.</p>' + ks.map(function (k) { return kartuKunjungan(k, true); }).join('') : (($$('details.kc:not([hidden])').length) ? '' : '<p class="mut small">Tidak ada yang cocok dengan "' + esc(t) + '".</p>');
+        box.innerHTML = ks.length ? '<p class="mut small">' + ks.length + ' kunjungan ditemukan.</p>' + garisWaktu(ks, true) : (($$('details.kc:not([hidden])').length) ? '' : '<p class="mut small">Tidak ada yang cocok dengan "' + esc(t) + '".</p>');
       } catch (er) { box.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
     };
+  };
+
+  // ----- Request kunjungan (calon pelanggan tanpa ID Customer) -----
+  var REQ_ST = ['Diajukan', 'Dihubungi', 'Dijadwalkan', 'Selesai', 'Dibatalkan'];
+  var REQ_LBL = { 'Diajukan': 'Menunggu dihubungi', 'Dihubungi': 'Sudah dihubungi', 'Dijadwalkan': 'Kunjungan dijadwalkan', 'Selesai': 'Selesai', 'Dibatalkan': 'Dibatalkan' };
+  ST_CLS['Dihubungi'] = 'c-wait'; ST_CLS['Dijadwalkan'] = 'c-ok';
+  var SBY = [-7.2575, 112.7521];
+  function petaLink(x) { return x.lat != null && x.lng != null ? 'https://www.google.com/maps?q=' + x.lat + ',' + x.lng : 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(x.alamat || ''); }
+  var LEAFLET = null;
+  function muatLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    if (LEAFLET) return LEAFLET;
+    // file lokal (dibundel saat build aplikasi), lalu CDN sebagai cadangan
+    function coba(base) {
+      return new Promise(function (res, rej) {
+        var css = document.createElement('link'); css.rel = 'stylesheet'; css.href = base + 'leaflet.css'; document.head.appendChild(css);
+        var js = document.createElement('script'); js.src = base + 'leaflet.js';
+        js.onload = function () { window.L ? res(window.L) : rej(); }; js.onerror = function () { css.remove(); js.remove(); rej(); };
+        document.head.appendChild(js);
+      });
+    }
+    LEAFLET = coba('vendor/leaflet/').catch(function () { return coba('https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/'); })
+      .catch(function () { LEAFLET = null; throw new Error('Peta tidak bisa dimuat. Periksa koneksi internet.'); });
+    return LEAFLET;
+  }
+  function kartuReq(x, staf) {
+    return '<div class="card req" data-no="' + esc(x.no) + '"><div class="hd"><h3>' + esc(x.perusahaan) + '</h3>' + chip(x.status, REQ_LBL[x.status] || x.status) + '</div>' +
+      '<dl class="kv"><dt>No.</dt><dd>' + esc(x.no) + '</dd><dt>Diajukan</dt><dd>' + tglJam(x.dibuat) + '</dd><dt>Contact person</dt><dd>' + esc(x.cp) + '</dd><dt>No. WA</dt><dd>' + esc(x.wa) + '</dd>' +
+      '<dt>Alamat</dt><dd>' + esc(x.alamat) + '</dd>' + (x.keperluan ? '<dt>Keperluan</dt><dd>' + esc(x.keperluan) + '</dd>' : '') +
+      (staf ? '<dt>Akun</dt><dd>' + esc(x.email) + (x.nama ? ' (' + esc(x.nama) + ')' : '') + '</dd>' : '') +
+      (x.catatan ? '<dt>Catatan STS</dt><dd>' + esc(x.catatan) + '</dd>' : '') + '</dl>' +
+      '<a class="btn sec sm" href="' + petaLink(x) + '" target="_blank" rel="noopener">Lihat lokasi di peta</a>' +
+      (staf ? '<form class="rs" novalidate><div class="row2b"><label>Status<select name="status">' + REQ_ST.map(function (s) { return '<option value="' + s + '"' + (s === x.status ? ' selected' : '') + '>' + esc(REQ_LBL[s]) + '</option>'; }).join('') + '</select></label>' +
+        '<label>Catatan<input name="catatan" maxlength="300" value="' + esc(x.catatan || '') + '"></label></div><button class="btn sm" type="submit">Simpan status</button></form>' : '') +
+      '</div>';
+  }
+  R.reqKunjungan = async function () {
+    setTop('Request kunjungan', '#/'); loading();
+    try {
+      var st = await staf();
+      if (st) {
+        var xs = await B.semuaRequestKunjungan();
+        view.innerHTML = '<h1>Request kunjungan</h1><p class="mut small">Mode staf: semua request dari calon pelanggan.</p>' +
+          (xs.length ? xs.map(function (x) { return kartuReq(x, true); }).join('') : '<p class="empty">Belum ada request kunjungan.</p>');
+        $$('.card.req').forEach(function (c) {
+          var f = $('form.rs', c);
+          f.onsubmit = async function (e) {
+            e.preventDefault(); busy(f, true);
+            try { await B.statusRequestKunjungan(c.dataset.no, f.status.value, f.catatan.value.trim()); toast('Status disimpan.'); R.reqKunjungan(); }
+            catch (er) { toast(er.message); busy(f, false); }
+          };
+        });
+        return;
+      }
+      var cs = await B.customersSaya(), saya = await B.requestKunjunganSaya(), p = await profil();
+      var h = '<h1>Request kunjungan</h1>';
+      if (cs.length) {
+        view.innerHTML = h + '<div class="note">Akun Anda sudah terhubung dengan ID Customer. Untuk kunjungan teknisi, silakan hubungi sales STS Surabaya.</div>' +
+          (saya.length ? '<h2>Request sebelumnya</h2>' + saya.map(function (x) { return kartuReq(x, false); }).join('') : '');
+        return;
+      }
+      h += '<p class="lead">Kami siap membantu memaksimalkan sistem automasi Anda.</p>' +
+        '<form id="f" novalidate>' +
+        '<label>Nama perusahaan<input name="perusahaan" maxlength="120" autocomplete="organization" value="' + esc(p.perusahaan || '') + '"></label>' +
+        '<label>No. WhatsApp<input name="wa" type="tel" inputmode="tel" maxlength="30" autocomplete="tel" value="' + esc(p.hp || '') + '"></label>' +
+        '<label>Contact person<input name="cp" maxlength="100" autocomplete="name" value="' + esc(p.nama || '') + '"></label>' +
+        '<label>Keperluan <small>(boleh dikosongkan) mis. survey inverter, troubleshooting mesin</small><textarea name="keperluan" maxlength="1000" style="min-height:70px"></textarea></label>' +
+        '<div class="petaL"><b>Alamat lokasi</b><span class="mut small">Ketuk peta atau geser penanda ke lokasi Anda.</span></div>' +
+        '<div class="cariP"><input id="qa" type="search" placeholder="Cari alamat / nama tempat" autocomplete="off"><button class="btn sec" type="button" id="cariA">Cari</button></div>' +
+        '<div class="hasilA" id="hasilA" hidden></div>' +
+        '<div id="peta" class="peta"><p class="mut small" style="padding:12px">Memuat peta…</p></div>' +
+        '<button class="btn sec" type="button" id="lokasiSaya">Gunakan lokasi saya saat ini</button>' +
+        '<label>Alamat lengkap <small>terisi dari peta, bisa diperbaiki</small><textarea name="alamat" maxlength="500" style="min-height:70px"></textarea></label>' +
+        '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request kunjungan</button></form>';
+      if (saya.length) h += '<h2>Request saya</h2>' + saya.map(function (x) { return kartuReq(x, false); }).join('');
+      view.innerHTML = h;
+      var f = $('#f'), titik = null, ubahManual = false, mk = null, map = null;
+      f.alamat.addEventListener('input', function () { ubahManual = !!f.alamat.value.trim(); });
+      async function isiAlamat(lat, lng) {
+        if (ubahManual) return;
+        try {
+          var r = await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&accept-language=id&lat=' + lat + '&lon=' + lng);
+          var j = await r.json();
+          if (!ubahManual && j && j.display_name) f.alamat.value = j.display_name;
+        } catch (e) {}
+      }
+      function pasang(lat, lng, zoom) {
+        titik = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 };
+        if (map) {
+          if (!mk) { mk = L.marker([lat, lng], { draggable: true }).addTo(map); mk.on('dragend', function () { var q = mk.getLatLng(); pasang(q.lat, q.lng); }); }
+          else mk.setLatLng([lat, lng]);
+          if (zoom) map.setView([lat, lng], zoom);
+        }
+        isiAlamat(titik.lat, titik.lng);
+      }
+      try {
+        var L = await muatLeaflet();
+        $('#peta').innerHTML = '';
+        map = L.map('peta', { zoomControl: true }).setView(SBY, 12);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap' }).addTo(map);
+        map.on('click', function (e) { pasang(e.latlng.lat, e.latlng.lng); });
+        window.L = L;
+      } catch (er) { $('#peta').innerHTML = '<p class="note warn" style="margin:0">' + esc(er.message) + ' Alamat tetap bisa diketik manual.</p>'; }
+      $('#lokasiSaya').onclick = function () {
+        if (!navigator.geolocation) return toast('Lokasi tidak tersedia di perangkat ini.');
+        toast('Mencari lokasi…');
+        navigator.geolocation.getCurrentPosition(function (pos) { ubahManual = false; pasang(pos.coords.latitude, pos.coords.longitude, 17); },
+          function () { toast('Lokasi tidak bisa dibaca. Izinkan akses lokasi atau pilih di peta.'); }, { enableHighAccuracy: true, timeout: 15000 });
+      };
+      async function cariAlamat() {
+        var q = $('#qa').value.trim(), box = $('#hasilA'); if (!q) return;
+        box.hidden = false; box.innerHTML = '<p class="mut small">Mencari…</p>';
+        try {
+          var r = await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&accept-language=id&countrycodes=id&limit=5&q=' + encodeURIComponent(q));
+          var j = await r.json();
+          box.innerHTML = j.length ? j.map(function (o, i) { return '<button type="button" data-i="' + i + '">' + esc(o.display_name) + '</button>'; }).join('') : '<p class="mut small">Alamat tidak ditemukan. Coba kata lain atau ketuk langsung di peta.</p>';
+          box.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; var o = j[b.dataset.i]; box.hidden = true; ubahManual = false; f.alamat.value = o.display_name; ubahManual = true; pasang(+o.lat, +o.lon, 17); };
+        } catch (e) { box.innerHTML = '<p class="mut small">Pencarian alamat gagal. Ketuk langsung di peta.</p>'; }
+      }
+      $('#cariA').onclick = cariAlamat;
+      $('#qa').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); cariAlamat(); } });
+      f.onsubmit = async function (e) {
+        e.preventDefault(); errBox(f);
+        var d = { perusahaan: f.perusahaan.value.trim(), wa: f.wa.value.trim(), cp: f.cp.value.trim(), alamat: f.alamat.value.trim(), keperluan: f.keperluan.value.trim() };
+        if (!d.perusahaan || !d.wa || !d.cp) return errBox(f, 'Nama perusahaan, No. WhatsApp, dan contact person wajib diisi.');
+        if (!d.alamat) return errBox(f, 'Pilih lokasi di peta atau isi alamat lengkap.');
+        if (titik) { d.lat = titik.lat; d.lng = titik.lng; }
+        d.no = nomor('KJG'); d.nama = p.nama || '';
+        busy(f, true);
+        try { await B.buatRequestKunjungan(d); toast('Request kunjungan terkirim. STS Surabaya akan menghubungi Anda melalui WhatsApp.'); R.reqKunjungan(); }
+        catch (er) { errBox(f, er.message); busy(f, false); }
+      };
+    } catch (e) { gagal(e); }
   };
 
   // ----- Persetujuan ID customer (pemilik) -----
@@ -1200,7 +1345,7 @@
   };
 
   // ---------- router ----------
-  var PERLU_LOGIN = { kunjungan: 1, riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
+  var PERLU_LOGIN = { 'request-kunjungan': 1, kunjungan: 1, riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
   function route() {
     if (!READY) return;
     var h = location.hash.replace(/^#\/?/, ''), q = '';
@@ -1229,6 +1374,7 @@
       case 'pengaturan': return R.pengaturan();
       case 'persetujuan': return R.persetujuan();
       case 'kunjungan': return R.kunjungan();
+      case 'request-kunjungan': return R.reqKunjungan();
       default: return R.home();
     }
   }

@@ -70,6 +70,7 @@ dan permintaan penawaran beserta data pelanggan. Hanya `pemilik` yang boleh meng
 | `ringkasan/customer_{KODE}`, `ringkasan/serial_{KODE}`, `ringkasan/kode` | Ringkasan per kode marketing dan daftar kode | Apps Script |
 | `customers/{id}/kunjungan/{ID DETAIL}` | Kunjungan teknisi: `woNo`, `job`, `jobDetail`, `engineer`, `teknisi` (user_time), `waktu` (db_time), `sales`, `sjr`, `cp`, `phone`, `type`, `alamat` | Apps Script WORK ORDER |
 | `kunjunganSemua/{ID DETAIL}`, `ringkasan/kunjungan` | Salinan semua kunjungan dan ringkasan untuk staf | Apps Script WORK ORDER |
+| `requestKunjungan/{KJG-…}` | Request kunjungan calon pelanggan: `perusahaan`, `wa`, `cp`, `alamat`, `lat`, `lng`, `keperluan`, `status` (Diajukan, Dihubungi, Dijadwalkan, Selesai, Dibatalkan) | Pelanggan tanpa ID Customer buat; staf ubah status |
 | `settings/umum` | `ppnPersen`, `syarat` (nilai awal form penawaran) | Staf |
 
 

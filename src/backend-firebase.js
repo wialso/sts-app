@@ -268,6 +268,22 @@ window.STS = {
     return Object.values(hasil);
   }),
 
+  // ----- request kunjungan (calon pelanggan) -----
+  buatRequestKunjungan: (data) => run(async () => {
+    await setDoc(doc(db, 'requestKunjungan', data.no), {
+      ...data, uid: auth.currentUser.uid, email: auth.currentUser.email, status: 'Diajukan',
+      dibuat: serverTimestamp(), diubah: serverTimestamp(),
+    });
+    return data.no;
+  }),
+  requestKunjunganSaya: () => run(async () =>
+    (await getDocs(query(collection(db, 'requestKunjungan'), where('uid', '==', auth.currentUser.uid)))).docs.map(plain).sort(byNewest)),
+  semuaRequestKunjungan: () => run(async () => (await getDocs(collection(db, 'requestKunjungan'))).docs.map(plain).sort(byNewest)),
+  statusRequestKunjungan: (no, status, catatan) => run(() => updateDoc(doc(db, 'requestKunjungan', no), {
+    status, catatan: catatan || '', diubah: serverTimestamp(), oleh: auth.currentUser.email,
+  })),
+  hapusRequestKunjungan: (no) => run(() => deleteDoc(doc(db, 'requestKunjungan', no))),
+
   // ----- persetujuan ID customer (pemilik) -----
   aksesMenunggu: () => run(async () => {
     const xs = (await getDocs(query(collection(db, 'accessRequests'), where('status', '==', 'menunggu')))).docs.map(plain).sort(byNewest);

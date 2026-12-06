@@ -125,3 +125,25 @@ label.kd input{width:auto;margin:0}
 form.card{display:flex;flex-direction:column;gap:10px}
 .tile{position:relative}
 .badge{position:absolute;top:10px;right:10px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--red);color:#fff;font:700 13px/24px inherit;font-family:inherit;font-style:normal;text-align:center}
+ol.tlk{list-style:none;margin:6px 0 14px;padding:0 0 0 4px}
+ol.tlk li.tli{position:relative;padding:0 0 10px 24px;border-left:2px solid #cfd8d1;margin-left:6px}
+ol.tlk li.tli:last-child{border-left-color:transparent}
+ol.tlk li.tli::before{content:"";position:absolute;left:-8px;top:4px;width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--acc)}
+ol.tlk li.tli:first-child::before{background:var(--acc)}
+details.kjg{background:var(--card);border:1px solid var(--line);border-radius:12px}
+details.kjg>summary{list-style:none;cursor:pointer;padding:10px 34px 10px 12px;display:flex;flex-direction:column;gap:2px;position:relative}
+details.kjg>summary::-webkit-details-marker{display:none}
+details.kjg>summary::after{content:"";position:absolute;right:14px;top:18px;width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg);transition:transform .15s}
+details.kjg[open]>summary::after{transform:rotate(-135deg);top:22px}
+details.kjg .tw{font-size:12.5px;font-weight:700;color:var(--acc2)}
+details.kjg .tj{font-size:14.5px;line-height:1.35}
+details.kjg .kd{padding:0 12px 12px;border-top:1px solid var(--line);margin-top:2px;padding-top:8px}
+.lead{font-size:16px;font-weight:600;color:var(--acc2);margin:2px 0 12px}
+.petaL{display:flex;flex-direction:column;gap:2px;font-size:13.5px}
+.cariP{display:flex;gap:8px}.cariP input{flex:1}.cariP .btn{padding:10px 14px}
+.hasilA{display:flex;flex-direction:column;border:1px solid #c5cbc4;border-radius:9px;background:#fff;overflow:hidden}
+.hasilA button{font:inherit;font-size:13.5px;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:9px 12px;cursor:pointer}
+.hasilA button:last-child{border-bottom:0}.hasilA p{margin:8px 12px}
+.peta{height:300px;border:1px solid #c5cbc4;border-radius:10px;overflow:hidden;background:#e8ece6;z-index:0}
+.card.req .rs{margin-top:10px;border-top:1px solid var(--line);padding-top:10px;gap:8px}
+.card.req .btn.sm{margin-top:8px}

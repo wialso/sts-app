@@ -38,6 +38,12 @@ jobs:
           cp -r resources/android/res/. "$RES/"
           find "$RES" -name splash.png -exec cp resources/android/res/drawable/splash.png {} \;
 
+      - name: Izin lokasi (peta Request kunjungan)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />#' $M
+          grep -n "permission" $M
+
       - name: Sinkron isi aplikasi
         run: npx cap sync android
 

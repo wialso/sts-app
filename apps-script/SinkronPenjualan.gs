@@ -388,7 +388,7 @@ function cekPermintaanBaru() {
   var sejak = p.getProperty('notif_sejak');
   if (!sejak) { p.setProperty('notif_sejak', sekarang); Logger.log('Pengecekan pertama: mulai mencatat dari sekarang.'); return; }
   var akses = dokumenBaru_('accessRequests', sejak).filter(function (x) { return x.status === 'menunggu'; });
-  var srv = dokumenBaru_('perbaikan', sejak), rfq = dokumenBaru_('penawaran', sejak);
+  var srv = dokumenBaru_('perbaikan', sejak), rfq = dokumenBaru_('penawaran', sejak), kjg = dokumenBaru_('requestKunjungan', sejak);
   var baris = [];
   if (akses.length) {
     baris.push('PERMINTAAN AKSES ID CUSTOMER (perlu persetujuan):');
@@ -405,9 +405,14 @@ function cekPermintaanBaru() {
     rfq.forEach(function (x) { baris.push('- ' + x.no + ': ' + x.items + ' item · ' + (x.perusahaan || x.nama || x.email) + (x.customerId ? ' (' + x.customerId + ')' : '')); });
     baris.push('');
   }
-  var semua = akses.concat(srv, rfq);
+  if (kjg.length) {
+    baris.push('REQUEST KUNJUNGAN TEKNISI (calon pelanggan):');
+    kjg.forEach(function (x) { baris.push('- ' + x.no + ': ' + x.perusahaan + ' · ' + x.cp + ' · WA ' + x.wa + '\n  ' + x.alamat + (x.lat ? '\n  https://www.google.com/maps?q=' + x.lat + ',' + x.lng : '')); });
+    baris.push('');
+  }
+  var semua = akses.concat(srv, rfq, kjg);
   if (semua.length) {
-    var judul = 'STS App: ' + [akses.length ? akses.length + ' permintaan ID customer' : '', srv.length ? srv.length + ' request perbaikan' : '', rfq.length ? rfq.length + ' permintaan penawaran' : ''].filter(String).join(', ');
+    var judul = 'STS App: ' + [akses.length ? akses.length + ' permintaan ID customer' : '', srv.length ? srv.length + ' request perbaikan' : '', rfq.length ? rfq.length + ' permintaan penawaran' : '', kjg.length ? kjg.length + ' request kunjungan' : ''].filter(String).join(', ');
     MailApp.sendEmail(EMAIL_PEMILIK, judul, baris.join('\n') + '\nPesan otomatis dari Apps Script "Sinkron STS App".');
     Logger.log('Email dikirim: ' + judul);
   } else Logger.log('Tidak ada permintaan baru.');
