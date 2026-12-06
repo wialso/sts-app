@@ -132,6 +132,7 @@
     evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
     set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h4M19 6v4M16 14h5M16 18h5"/></svg>',
     cek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
+    kjg: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7.5" r="3.5"/><path d="M5 20.5c.6-3.6 3.5-6 7-6s6.4 2.4 7 6"/><path d="M16.5 3.5l3 3"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
@@ -148,6 +149,7 @@
       '<a class="tile" href="simulasi.html">' + IC.sim + '<b>Simulasi</b><span>Simulator keypad inverter LS Electric</span></a>' +
       '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Invoice, unit, dan serial number</span></a>' +
       '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
+      '<a class="tile" href="#/kunjungan">' + IC.kjg + '<b>Riwayat kunjungan teknisi</b><span>Survey, setting, troubleshooting di lokasi</span></a>' +
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
       '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
       '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
@@ -928,6 +930,118 @@
     } catch (e) { gagal(e); }
   };
 
+  // ----- Riwayat kunjungan teknisi -----
+  function tglWaktu(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/.exec(String(s || ''));
+    if (!m) return esc(s || '–');
+    return tgl(s.slice(0, 10)) + (m[4] ? ', ' + m[4] + '.' + m[5] : '');
+  }
+  function kartuKunjungan(k, staf) {
+    var q = [k.woNo, k.job, k.jobDetail, k.engineer, k.sjr, k.idDetail, staf ? k.customer + ' ' + k.customerId : ''].join(' ').toLowerCase();
+    return '<div class="card kjg" data-q="' + esc(q) + '"><div class="hd"><h3>' + esc(k.jobDetail || k.job || '–') + '</h3>' + (k.job ? chip('', k.job) : '') + '</div>' +
+      (staf ? '<p class="small" style="margin:0 0 4px"><b>' + esc(k.customer || '') + '</b> <span class="mut">(' + esc(k.customerId) + ')</span></p>' : '') +
+      '<dl class="kv"><dt>Waktu kunjungan</dt><dd>' + tglWaktu(k.waktu) + '</dd><dt>No. WO</dt><dd>' + esc(k.woNo || '–') + '</dd>' +
+      '<dt>Engineer</dt><dd>' + esc(k.engineer || '–') + '</dd>' + (k.teknisi ? '<dt>Teknisi (input)</dt><dd>' + esc(k.teknisi) + '</dd>' : '') +
+      (k.sales ? '<dt>Sales</dt><dd>' + esc(k.sales) + '</dd>' : '') + (k.sjr ? '<dt>SJR reference</dt><dd>' + esc(k.sjr) + '</dd>' : '') +
+      (k.cp || k.phone ? '<dt>Kontak</dt><dd>' + esc([k.cp, k.phone].filter(Boolean).join(' · ')) + '</dd>' : '') +
+      (k.type ? '<dt>Tipe</dt><dd>' + esc(k.type) + '</dd>' : '') + (k.alamat ? '<dt>Alamat</dt><dd>' + esc(k.alamat) + '</dd>' : '') +
+      '<dt>ID detail</dt><dd class="mut">' + esc(k.idDetail || k.id) + '</dd></dl></div>';
+  }
+  function urutKunjungan(xs) { return xs.sort(function (a, b) { return String(b.waktu).localeCompare(String(a.waktu)); }); }
+  function pasangSaringKunjungan(inp, daftarSaran, info) {
+    function saring() {
+      var t = inp.value.trim().toLowerCase(), n = 0;
+      $$('.card.kjg').forEach(function (c) { var hit = !t || c.dataset.q.indexOf(t) >= 0; c.hidden = !hit; if (hit) n++; });
+      if (info) { info.hidden = !t; info.textContent = n ? n + ' kunjungan.' : 'Tidak ada yang cocok dengan "' + inp.value.trim() + '".'; }
+    }
+    inp.addEventListener('input', saring);
+    saran(inp, function (t) { return cocokkan(daftarSaran, t, function (o) { return [o.t]; }); }, function (o) { inp.value = o.t; saring(); inp.blur(); });
+  }
+  function saranKunjungan(xs) {
+    var sudah = {}, out = [];
+    xs.forEach(function (k) {
+      [[k.woNo, 'No. WO'], [k.job, 'Jenis pekerjaan'], [k.engineer, 'Engineer']].forEach(function (p) {
+        if (p[0] && !sudah[p[0]]) { sudah[p[0]] = 1; out.push({ t: p[0], s: p[1] }); }
+      });
+    });
+    return out;
+  }
+
+  R.kunjungan = async function () {
+    setTop('Riwayat kunjungan teknisi', '#/'); loading();
+    try {
+      if (await staf()) return await R.kunjunganStaf();
+      var cs = await B.customersSaya(), h = '<h1>Riwayat kunjungan teknisi</h1>';
+      if (!cs.length) {
+        view.innerHTML = h + '<div class="note warn">Hubungkan ID Customer di menu Riwayat pembelian untuk melihat riwayat kunjungan teknisi STS Surabaya ke lokasi Anda.</div><p style="margin-top:12px"><a class="btn sec" href="#/riwayat">Buka Riwayat pembelian</a></p>';
+        return;
+      }
+      var semua = [], isi = '';
+      for (var i = 0; i < cs.length; i++) {
+        var ks = urutKunjungan(await B.kunjungan(cs[i].id)); semua = semua.concat(ks);
+        isi += '<h2>' + esc(cs[i].nama || cs[i].id) + ' <span class="mut small">(' + esc(cs[i].id) + ')</span></h2>' +
+          (ks.length ? ks.map(function (k) { return kartuKunjungan(k, false); }).join('') : '<p class="mut">Belum ada data kunjungan.</p>');
+      }
+      if (semua.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="No. WO, jenis pekerjaan, engineer"></label><p class="mut small" id="qn" hidden></p>';
+      view.innerHTML = h + isi;
+      if ($('#q')) pasangSaringKunjungan($('#q'), saranKunjungan(semua), $('#qn'));
+    } catch (e) { gagal(e); }
+  };
+
+  R.kunjunganStaf = async function () {
+    var r = await B.ringkasanKunjungan();
+    var h = '<h1>Riwayat kunjungan teknisi</h1><p class="mut small">Mode staf: semua customer.</p>';
+    if (!r) { view.innerHTML = h + '<div class="note warn">Data kunjungan belum tersedia. Jalankan sinkronKunjungan di Apps Script spreadsheet WORK ORDER.</div>'; return; }
+    var daftar = r.daftar || [];
+    h += '<form id="f" class="cariS" novalidate><label>Cari<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Nama customer, No. WO, SJR"></label><button class="btn sec" type="submit">Cari</button></form><div id="hasil"></div>' +
+      '<details class="cust" id="terbaru" open><summary><span class="cn"><b>Kunjungan terbaru</b><span class="mut small">' + (r.terbaru || []).length + ' terakhir dari ' + (r.jumlah || 0) + ' kunjungan</span></span></summary><div class="cb">' +
+      urutKunjungan(r.terbaru || []).map(function (k) { return kartuKunjungan(k, true); }).join('') + '</div></details>' +
+      '<h2>Semua customer <span class="mut small">(' + daftar.length + ')</span></h2><p class="mut small" id="sn" hidden></p>' +
+      daftar.map(function (c) {
+        return '<details class="cust kc" data-id="' + esc(c.id) + '" data-q="' + esc((c.id + ' ' + (c.nama || '')).toLowerCase()) + '"><summary><span class="cn"><b>' + esc(c.nama || c.id) + '</b><span class="mut small">' + esc(c.id) + ' · ' + c.n + ' kunjungan · terakhir ' + tglWaktu(c.akhir) + '</span></span></summary><div class="cb"></div></details>';
+      }).join('');
+    view.innerHTML = h;
+    $$('details.kc').forEach(function (d) {
+      d.addEventListener('toggle', async function () {
+        if (!d.open || d.dataset.ok) return;
+        var cb = $('.cb', d); cb.innerHTML = '<p class="mut small">Memuat…</p>';
+        try { var ks = urutKunjungan(await B.kunjunganCustomer(d.dataset.id)); cb.innerHTML = ks.length ? ks.map(function (k) { return kartuKunjungan(k, false); }).join('') : '<p class="mut">Belum ada data.</p>'; d.dataset.ok = '1'; }
+        catch (er) { cb.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
+      });
+    });
+    var f = $('#f'), box = $('#hasil');
+    function saring() {
+      var t = f.q.value.trim().toLowerCase(), n = 0;
+      $$('details.kc').forEach(function (d) { var hit = !t || d.dataset.q.indexOf(t) >= 0; d.hidden = !hit; if (hit) n++; });
+      $('#terbaru').hidden = !!t;
+      var sn = $('#sn'); sn.hidden = !t; sn.textContent = n + ' customer cocok.';
+      if (!t) box.innerHTML = '';
+    }
+    f.q.addEventListener('input', saring);
+    var wo = saranKunjungan(r.terbaru || []).filter(function (o) { return o.s === 'No. WO'; });
+    saran(f.q, function (t) {
+      return cocokkan(daftar, t, function (o) { return [o.nama || '', o.id]; }, 6).map(function (o) { return { jenis: 'c', t: o.nama || o.id, s: 'Customer · ' + o.id + ' · ' + o.n + ' kunjungan', v: o.id }; })
+        .concat(cocokkan(wo, t, function (o) { return [o.t]; }, 3).map(function (o) { return { jenis: 'w', t: o.t, s: 'No. WO', v: o.t }; }));
+    }, function (o) {
+      if (o.jenis === 'c') {
+        f.q.value = o.t; saring();
+        var d = $$('details.kc').filter(function (x) { return x.dataset.id === o.v; })[0];
+        $$('details.kc').forEach(function (x) { x.hidden = x !== d; });
+        if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
+      } else { f.q.value = o.v; f.onsubmit(new Event('submit')); }
+    });
+    f.onsubmit = async function (e) {
+      e.preventDefault();
+      var t = f.q.value.trim(); if (!t) return;
+      f.q.blur(); box.innerHTML = '<p class="mut">Mencari…</p>';
+      try {
+        var ks = urutKunjungan(await B.cariKunjungan(t));
+        if (ks.length) { $$('details.kc').forEach(function (x) { x.hidden = true; }); $('#terbaru').hidden = true; $('#sn').hidden = true; }
+        box.innerHTML = ks.length ? '<p class="mut small">' + ks.length + ' kunjungan ditemukan.</p>' + ks.map(function (k) { return kartuKunjungan(k, true); }).join('') : (($$('details.kc:not([hidden])').length) ? '' : '<p class="mut small">Tidak ada yang cocok dengan "' + esc(t) + '".</p>');
+      } catch (er) { box.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
+    };
+  };
+
   // ----- Persetujuan ID customer (pemilik) -----
   R.persetujuan = async function () {
     setTop('Persetujuan ID customer', '#/'); loading();
@@ -1086,7 +1200,7 @@
   };
 
   // ---------- router ----------
-  var PERLU_LOGIN = { riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
+  var PERLU_LOGIN = { kunjungan: 1, riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
   function route() {
     if (!READY) return;
     var h = location.hash.replace(/^#\/?/, ''), q = '';
@@ -1114,6 +1228,7 @@
       case 'tentang': return R.tentang();
       case 'pengaturan': return R.pengaturan();
       case 'persetujuan': return R.persetujuan();
+      case 'kunjungan': return R.kunjungan();
       default: return R.home();
     }
   }

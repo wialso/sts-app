@@ -68,6 +68,8 @@ dan permintaan penawaran beserta data pelanggan. Hanya `pemilik` yang boleh meng
 | `staff/{uid}` | `role`: `pemilik` / `sales` / `repair`, `kode[]` (kode MARKETING untuk sales), `email`, `nama` | Pemilik, lewat menu Pengaturan staf |
 | `jualSales/{KODE}/baris/{LABEL}` | Salinan penjualan per kode MARKETING; sales hanya membaca kode miliknya | Apps Script |
 | `ringkasan/customer_{KODE}`, `ringkasan/serial_{KODE}`, `ringkasan/kode` | Ringkasan per kode marketing dan daftar kode | Apps Script |
+| `customers/{id}/kunjungan/{ID DETAIL}` | Kunjungan teknisi: `woNo`, `job`, `jobDetail`, `engineer`, `teknisi` (user_time), `waktu` (db_time), `sales`, `sjr`, `cp`, `phone`, `type`, `alamat` | Apps Script WORK ORDER |
+| `kunjunganSemua/{ID DETAIL}`, `ringkasan/kunjungan` | Salinan semua kunjungan dan ringkasan untuk staf | Apps Script WORK ORDER |
 | `settings/umum` | `ppnPersen`, `syarat` (nilai awal form penawaran) | Staf |
 
 
@@ -91,3 +93,12 @@ Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `s
 ## Mengisi katalog dan event/promo (sebelum ada halaman admin)
 Firebase Console > Firestore Database > **Start collection** `katalog` (atau `promo`) > Document ID **Auto-ID** > isi field sesuai tabel
 di atas (semua tipe string, kecuali `urut` number dan `aktif` boolean) > Save. Perubahan langsung tampil di aplikasi.
+
+## Sinkron kunjungan teknisi (spreadsheet WORK ORDER)
+
+`apps-script/kunjungan/SinkronKunjungan.gs` + `appsscript.json` dipasang di spreadsheet WORK ORDER (Ekstensi > Apps Script)
+dengan akun yang menjadi anggota proyek Firebase (Editor). Membaca sheet `WO DETAIL` berdasarkan judul kolom.
+Hanya kolom ID DETAIL, WO NO, ID CUSTOMER, CUSTOMER, ENGINEER, JOB DESCRIPTION, JOB DESCRIPTION DETAIL, SALES,
+SJR REFERENCE, CP, PHONE, TYPE, ALAMAT, db_time, user_time yang dikirim. ID customer dijadikan huruf besar.
+
+Fungsi: `cekData`, `sinkronKunjungan`, `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.

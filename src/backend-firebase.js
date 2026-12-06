@@ -250,6 +250,24 @@ window.STS = {
     return snaps.flatMap((sn) => sn.docs.map(plain));
   }),
 
+  // ----- riwayat kunjungan teknisi -----
+  kunjungan: (cid) => run(async () => (await getDocs(collection(db, 'customers', cid, 'kunjungan'))).docs.map(plain)),
+  ringkasanKunjungan: () => run(async () => {
+    const s = await getDoc(doc(db, 'ringkasan', 'kunjungan'));
+    return s.exists() ? s.data() : null;
+  }),
+  kunjunganCustomer: (cid) => run(async () =>
+    (await getDocs(query(collection(db, 'kunjunganSemua'), where('customerId', '==', cid)))).docs.map(plain)),
+  cariKunjungan: (teks) => run(async () => {
+    const t = String(teks || '').trim(), U = t.toUpperCase(), col = collection(db, 'kunjunganSemua');
+    if (!t) return [];
+    const qs = [where('woNo', '==', U), where('sjr', '==', t), where('customerId', '==', U.replace(/\s+/g, ''))]
+      .map((w) => getDocs(query(col, w, limit(300))));
+    const hasil = {};
+    (await Promise.all(qs)).forEach((sn) => sn.docs.forEach((d) => { hasil[d.id] = plain(d); }));
+    return Object.values(hasil);
+  }),
+
   // ----- persetujuan ID customer (pemilik) -----
   aksesMenunggu: () => run(async () => {
     const xs = (await getDocs(query(collection(db, 'accessRequests'), where('status', '==', 'menunggu')))).docs.map(plain).sort(byNewest);

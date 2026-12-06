@@ -1,7 +1,7 @@
 // Backend UJI LOKAL (tanpa Firebase). Data disimpan di localStorage browser ini saja.
 // Saat build aplikasi, file ini diganti backend Firebase (src/backend-firebase.js).
 (function () {
-  var KEY = 'sts-mock-v5';
+  var KEY = 'sts-mock-v6';
   var mem = null;
   function seed() {
     var t = Date.now();
@@ -25,6 +25,11 @@
       // kode MARKETING per LABEL (kolom MARKETING sheet PJ LS)
       mk: { 'STS10-00042901': 'T1', 'STS10-00042902': 'T1', 'STS10-00042651': 'OMP', 'STS10-00041102': 'T2' },
       harga: { 'STS10-00042901': 35000000, 'STS10-00042902': 7750000, 'STS10-00042651': 5200000, 'STS10-00041102': 9100000 },
+      kunjungan: [
+        { id: '7fe2551d', idDetail: '7fe2551d', woNo: 'STS/12/2026/1063', customerId: 'T10111', customer: 'PT. CONTOH MESIN JAYA', engineer: 'CANDRA ALMIZAN', job: 'TRIAL', jobDetail: 'Inverter Veichi 75kW untuk mesin corrugated carton box', sales: 'INDRA DWI ASTUTI', sjr: '261204083505', cp: 'BP ANDIK', phone: '082139938165', type: 'END-USER', alamat: 'Kebaron Satu, Kebaron, Kec. Tulangan', waktu: '2026-12-04 09:14', teknisi: 'CHANDRA' },
+        { id: '2c9138b1', idDetail: '2c9138b1', woNo: 'STS/11/2026/1043', customerId: 'T10111', customer: 'PT. CONTOH MESIN JAYA', engineer: 'SURYANTO', job: 'TROUBLESHOOTING', jobDetail: 'Trouble shooting untuk mesin printing sotex', sales: '', sjr: '261022093752', cp: 'BP ALI', phone: '0818366789', type: 'END-USER', alamat: 'Jl. Bypass Krian', waktu: '2026-11-24 08:31', teknisi: 'SURYANTO' },
+        { id: '1e222d6a', idDetail: '1e222d6a', woNo: 'STS/12/2026/1062', customerId: 'DR0054', customer: 'CV. POMPA SENTOSA', engineer: 'RIZAL', job: 'SURVEY', jobDetail: 'Survey plc ls type lama upgrade type baru untuk mesin sortir', sales: 'SETIAWAN AGUNG', sjr: '261202162951', cp: 'BU DINDA', phone: '082338612132', type: 'END-USER', alamat: 'JL. TAMBAK SARI', waktu: '2026-12-03 08:38', teknisi: 'RIZAL' },
+      ],
       akses: [], perbaikan: [], penawaran: [],
       // contoh sebagian tipe dari sheet UNIT LS
       produk: ["APC-PN05CS", "APC-PN20ES", "APCF-PF20NB", "APCS-CN101A", "APCS-EN05AS", "APCS-EN05DS1", "APCS-PN20LSC", "APM-FE09GEK", "APM-FE09GMK", "APM-FE13GEK2", "APM-FEP13GMK", "APM-FF75GEK", "APM-FFP12MMK2", "APM-FFP20MMK2", "APM-FFP75DMK2", "APM-FGP30MEK", "APMC-FCL03DYK", "C40HF-10PB-1", "C40HF-30PB-XGP1", "iS7 16BIT BINARY XB-S7M1", "iS7 24V ENCORDER, XK-S7M1", "iS7 CANOpen", "iS7 CC-LINK", "iS7 DEVICENET", "iS7 DRIVE COPY UNIT UX-S7M1", "iXP2-1200A-EX", "iXP2-1500A", "iXP2H-0704D10", "L7CA004U", "LSLV0004M100-1EOFNA", "LSLV0004M100-1EOFNS", "LSLV0008M100-1EOFNA", "LSLV0008M100-1EOFNS", "LSLV0015M100-1EOFNA", "LSLV0015M100-1EOFNS", "LSLV0015S100-4EXFNS", "LSLV0055S100-4EXFNS", "LSLV0075H100-4COFN", "LSLV0110H100-2CONN(NEW)", "LSLV0110S100-2EONNM", "LSLV0550H100-4COND", "LSLV1850H100-4COFD", "LSLV2200H100-4COFD", "PCB ASS`Y,CONTROL,SV-IS7", "R32C-NS5A-40P", "SI 240R", "SI 4630NF", "SI 550 (Mixing)", "SOFT STARTER,SSCi-140-V6-C2,140A", "SOFT STARTER,SSMi-1250B-V5-C1-H,1250A", "SV0075iS7-2 NO", "SV0220iS7-4 NO", "SV1320iP5A-4OL", "SV1600IS7-4SODT (SAFETY)", "XBC-DP60SU", "XBC-DR14E", "XBF-TC04RT", "XBL-RMEA", "XGB-M08A", "XGF-AD8A", "XGF-PN8B", "XGQ-TR8A"],
@@ -176,6 +181,17 @@
     lampiran: function (no) { var d = load(); return wait((d.lampiran || {})[no] || null); },
     semuaPerbaikan: function () { return wait(load().perbaikan.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
     semuaPenawaran: function () { return wait(load().penawaran.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
+    kunjungan: function (cid) { return wait(load().kunjungan.filter(function (k) { return k.customerId === cid; }).map(clone)); },
+    ringkasanKunjungan: function () {
+      var ks = load().kunjungan, per = {};
+      ks.forEach(function (x) { var c = per[x.customerId] || (per[x.customerId] = { id: x.customerId, nama: x.customer, n: 0, akhir: '' }); c.n++; if (x.waktu > c.akhir) c.akhir = x.waktu; });
+      return wait({ daftar: Object.keys(per).map(function (k) { return per[k]; }), terbaru: ks.slice().sort(function (a, b) { return b.waktu.localeCompare(a.waktu); }).map(clone), jumlah: ks.length });
+    },
+    kunjunganCustomer: function (cid) { return this.kunjungan(cid); },
+    cariKunjungan: function (t) {
+      t = String(t || '').trim(); var U = t.toUpperCase();
+      return wait(load().kunjungan.filter(function (k) { return k.woNo === U || k.sjr === t || k.customerId === U; }).map(clone));
+    },
     aksesMenunggu: function () {
       var d = load();
       return wait(d.akses.filter(function (a) { return a.status === 'menunggu'; }).map(function (a) {

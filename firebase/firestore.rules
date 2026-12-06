@@ -55,6 +55,13 @@ service cloud.firestore {
             && request.resource.data.ownerEmail == request.auth.token.email
             && request.resource.data.members == [me()]);
 
+      // Riwayat kunjungan teknisi per customer (Apps Script dari sheet WO DETAIL)
+      match /kunjungan/{kid} {
+        allow read: if isStaff()
+          || (signedIn() && me() in get(/databases/$(database)/documents/customers/$(cid)).data.members);
+        allow write: if isAdmin();
+      }
+
       // Riwayat pembelian per customer
       match /penjualan/{pid} {
         allow read: if isStaff()
@@ -163,6 +170,12 @@ service cloud.firestore {
       allow write: if isOwner();
     }
 
+    // Semua kunjungan teknisi untuk staf
+    match /kunjunganSemua/{kid} {
+      allow read: if isStaff();
+      allow write: if isAdmin();
+    }
+
     // Salinan penjualan per kode marketing untuk sales: jualSales/{KODE}/baris/{LABEL}
     match /jualSales/{kode}/baris/{pid} {
       allow read: if lihatSemua() || (roleIs('sales') && kode in kodeSaya());
@@ -172,7 +185,7 @@ service cloud.firestore {
     // Ringkasan untuk staf (ditulis Apps Script): customer, serial, kode (semua);
     // customer_{KODE}, serial_{KODE} (per kode marketing untuk sales)
     match /ringkasan/{id} {
-      allow read: if lihatSemua()
+      allow read: if lihatSemua() || (isStaff() && id == 'kunjungan')
         || (roleIs('sales') && id.split('_').size() == 2 && id.split('_')[1] in kodeSaya());
       allow write: if isAdmin();
     }
