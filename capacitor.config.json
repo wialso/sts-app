@@ -1,0 +1,8 @@
+{
+  "appId": "id.stssurabaya.app",
+  "appName": "STS Surabaya",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ffffff"
+  }
+}
