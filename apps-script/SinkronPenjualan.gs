@@ -196,12 +196,35 @@ function sinkronRingkasan_(d) {
   });
   var daftar = Object.keys(per).map(function (k) { return per[k]; })
     .sort(function (a, b) { return b.akhir.localeCompare(a.akhir) || a.id.localeCompare(b.id); });
+  sinkronIndeksSerial_(d);
   var p = PropertiesService.getScriptProperties(), h = hash_(daftar);
   if (p.getProperty('ringkasan_hash') === h) return;
   var nilai = { arrayValue: { values: daftar.map(function (c) { return { mapValue: { fields: fields_(c) } }; }) } };
   commit_([{ update: { name: DOCROOT + '/ringkasan/customer', fields: { daftar: nilai, jumlah: nilai_(daftar.length), diubah: nilai_(new Date().toISOString()) } } }]);
   p.setProperty('ringkasan_hash', h);
   Logger.log('Ringkasan customer dikirim: ' + daftar.length + ' customer.');
+}
+
+/** Indeks serial untuk saran ketik di aplikasi staf: ringkasan/serial, daftar "SERIAL\tTIPE\tIDCUSTOMER". */
+function sinkronIndeksSerial_(d) {
+  var seen = {}, daftar = [];
+  Object.keys(d.jual).forEach(function (id) {
+    var j = d.jual[id];
+    (j.data.serials || []).forEach(function (sn) {
+      var k = sn + '\t' + j.cid;
+      if (seen[k]) return;
+      seen[k] = 1; daftar.push(sn + '\t' + j.data.tipe + '\t' + j.cid);
+    });
+  });
+  daftar.sort();
+  var p = PropertiesService.getScriptProperties(), h = hash_(daftar);
+  if (p.getProperty('serial_hash') === h) return;
+  // batas dokumen Firestore 1 MB
+  var ukuran = JSON.stringify(daftar).length;
+  if (ukuran > 900000) { Logger.log('Indeks serial terlalu besar (' + ukuran + ' byte), tidak dikirim.'); return; }
+  commit_([{ update: { name: DOCROOT + '/ringkasan/serial', fields: fields_({ daftar: daftar, jumlah: daftar.length, diubah: new Date().toISOString() }) } }]);
+  p.setProperty('serial_hash', h);
+  Logger.log('Indeks serial dikirim: ' + daftar.length + ' serial (' + ukuran + ' byte).');
 }
 
 // ---------------------------------------------------------------- daftar unit (sheet UNIT LS)

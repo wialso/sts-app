@@ -55,6 +55,7 @@ function plain(snap) {
   return { id: snap.id, ...d };
 }
 let PRODUK = null;
+let SERIAL = null;
 let STAF = { uid: null, role: null };
 const BATAS_CARI = 300;
 function byNewest(a, b) { return (b.dibuat || 0) - (a.dibuat || 0); }
@@ -194,6 +195,7 @@ window.STS = {
       query(col, where('customerId', '==', U.replace(/\s+/g, '').replace(/\//g, '_')), limit(BATAS_CARI)),
       query(col, where('invoice', '==', U), limit(BATAS_CARI)),
       query(col, where('noPo', '==', t), limit(BATAS_CARI)),
+      query(col, where('tipe', '==', t), limit(BATAS_CARI)),
       query(col, where('namaCustomer', '>=', U), where('namaCustomer', '<=', U + '\uf8ff'), limit(BATAS_CARI)),
     ];
     if (sn) qs.push(query(col, where('serials', 'array-contains', sn), limit(BATAS_CARI)));
@@ -204,6 +206,17 @@ window.STS = {
   ringkasanCustomer: () => run(async () => {
     const s = await getDoc(doc(db, 'ringkasan', 'customer'));
     return s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : null;
+  }),
+  // Staf: indeks serial [{sn, tipe, cid}] untuk saran ketik (1 dokumen, disimpan selama sesi)
+  indeksSerial: () => run(async () => {
+    if (!SERIAL) {
+      const s = await getDoc(doc(db, 'ringkasan', 'serial'));
+      SERIAL = (s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : []).map((r) => {
+        const [sn, tipe, cid] = String(r).split('\t');
+        return { sn, tipe, cid };
+      });
+    }
+    return SERIAL;
   }),
   penjualanCustomer: (cid) => run(async () =>
     (await getDocs(query(collection(db, 'hargaJual'), where('customerId', '==', cid)))).docs.map(plain)),

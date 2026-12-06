@@ -131,7 +131,7 @@
       Object.keys(d.penjualan).forEach(function (cid) {
         var nama = (d.customers[cid] || {}).nama || '';
         d.penjualan[cid].forEach(function (p) {
-          var hit = cid === U.replace(/\s+/g, '') || p.invoice === U || p.noPo === t || (nama && nama.indexOf(U) === 0) || (sn && (p.serials || []).indexOf(sn) >= 0);
+          var hit = cid === U.replace(/\s+/g, '') || p.invoice === U || p.noPo === t || p.tipe === t || (nama && nama.indexOf(U) === 0) || (sn && (p.serials || []).indexOf(sn) >= 0);
           if (hit) out.push(Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }));
         });
       });
@@ -145,6 +145,11 @@
         out.push({ id: cid, nama: (d.customers[cid] || {}).nama || '', n: ps.length, akhir: akhir });
       });
       return wait(out.sort(function (a, b) { return b.akhir.localeCompare(a.akhir); }));
+    },
+    indeksSerial: function () {
+      var d = load(), out = [];
+      Object.keys(d.penjualan).forEach(function (cid) { d.penjualan[cid].forEach(function (p) { (p.serials || []).forEach(function (sn) { out.push({ sn: sn, tipe: p.tipe, cid: cid }); }); }); });
+      return wait(out);
     },
     penjualanCustomer: function (cid) {
       var d = load(), nama = (d.customers[cid] || {}).nama || '';

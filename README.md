@@ -60,6 +60,7 @@ dan permintaan penawaran beserta data pelanggan. Hanya `pemilik` yang boleh meng
 | `accessRequests/{id}_{uid}` | Permintaan email tambahan ke ID customer | Pelanggan; disetujui pemilik |
 | `perbaikan/{SRV-…}` | `serial`, `tipe`, `keluhan`, `status`, `catatan`, `biaya`, `ketBiaya`, `adaGambar`, `riwayat[{status,waktu,catatan,oleh}]`. Status: Diajukan, Unit diterima, Pemeriksaan, Penawaran biaya, Penawaran disetujui/ditolak (oleh pelanggan), Dalam perbaikan, Selesai diperbaiki, Unit dikembalikan, Diserahkan, Dibatalkan. Gambar penawaran di subkoleksi `lampiran/penawaran` (data URL JPEG < 1 MB) | Pelanggan buat dan setujui/tolak biaya; staf ubah progres |
 | `ringkasan/customer` | `daftar[{id,nama,n,akhir}]`: semua customer untuk staf (1 kali baca) | Apps Script |
+| `ringkasan/serial` | `daftar[]` "SERIAL\tTIPE\tIDCUSTOMER": saran ketik serial untuk staf | Apps Script |
 | `penawaran/{uid}_{slot}` | `no` (RFQ-…), `slot` 1–10, `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status`. Maksimal 10 permintaan per akun, 1–10 item per permintaan; pelanggan boleh hapus permanen | Pelanggan buat; sales/pemilik isi harga |
 | `produk/daftar` | `tipe[]`, `jumlah` (pencarian tipe di penawaran) | Apps Script dari sheet UNIT LS (STATUS_UNIT = Yes) |
 | `katalog/{x}` | `judul`, `kategori` (mis. Inverter, Servo, PLC), `jenis` (Katalog / User manual), `deskripsi`, `link` (URL PDF atau Google Drive), `gambar` (URL, boleh kosong), `urut` (angka), `aktif` (boolean, false = disembunyikan) | Pemilik (sementara lewat Firebase Console) |

@@ -79,6 +79,35 @@
     var p = r[0];
     return p ? { cid: p.customerId, perusahaan: p.namaCustomer || p.customerId, tipe: p.tipe, invoice: p.invoice, tanggal: p.tanggal, serial: sn } : null;
   }
+  // Saran ketik: muncul setelah 2 huruf. cari(teks) -> [{t, s, ...}], pilih(o) dipanggil saat saran diketuk.
+  function cocokkan(list, teks, kunci, maks) {
+    var k = ringkas(teks); maks = maks || 8; if (k.length < 2) return [];
+    var awal = [], isi = [];
+    for (var i = 0; i < list.length && awal.length < maks; i++) {
+      var j = -1, ks = kunci(list[i]);
+      for (var m = 0; m < ks.length; m++) { var x = ringkas(ks[m]).indexOf(k); if (x >= 0 && (j < 0 || x < j)) j = x; }
+      if (j === 0) awal.push(list[i]); else if (j > 0 && isi.length < maks) isi.push(list[i]);
+    }
+    return awal.concat(isi).slice(0, maks);
+  }
+  function saran(inp, cari, pilih) {
+    var box = document.createElement('div'); box.className = 'sug'; box.hidden = true; box.setAttribute('role', 'listbox');
+    (inp.closest('.cariS') || inp.closest('label') || inp).insertAdjacentElement('afterend', box);
+    var urut = 0;
+    async function isi() {
+      var no = ++urut, r = await cari(inp.value);
+      if (no !== urut) return;
+      box._r = r;
+      box.innerHTML = r.map(function (o, i) { return '<button type="button" role="option" data-i="' + i + '"><b>' + esc(o.t) + '</b>' + (o.s ? '<span>' + esc(o.s) + '</span>' : '') + '</button>'; }).join('');
+      box.hidden = !r.length || document.activeElement !== inp;
+    }
+    inp.addEventListener('input', isi);
+    inp.addEventListener('focus', function () { if (inp.value.trim().length >= 2) isi(); });
+    inp.addEventListener('blur', function () { setTimeout(function () { box.hidden = true; }, 150); });
+    box.onpointerdown = function (e) { e.preventDefault(); };
+    box.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; box.hidden = true; pilih(box._r[b.dataset.i]); };
+    return box;
+  }
   function kartuBeli(u) {
     return '<div class="note"><b>Unit ditemukan</b><dl class="kv"><dt>Perusahaan</dt><dd>' + esc(u.perusahaan || '–') + (u.cid ? ' <span class="mut">(' + esc(u.cid) + ')</span>' : '') + '</dd>' +
       '<dt>Tipe</dt><dd>' + esc(u.tipe || '–') + '</dd><dt>Tgl pembelian</dt><dd>' + tgl(u.tanggal) + '</dd><dt>No. invoice</dt><dd>' + esc(u.invoice || '–') + '</dd></dl></div>';
@@ -200,10 +229,13 @@
       var cs = await B.customersSaya(), ak = await B.permintaanAkses();
       var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
       var h = '<h1>Riwayat pembelian</h1>';
-      if (cs.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Serial number, tipe, invoice, atau No. PO"></label><p class="mut small" id="qn" hidden></p>';
+      if (cs.length) h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Ketik serial number atau tipe unit"></label><p class="mut small" id="qn" hidden></p>';
+      var daftarSaran = [], sudah = {};
       for (var i = 0; i < cs.length; i++) {
         var c = cs[i], ps = await B.penjualan(c.id), inv = {}, order = [];
         ps.forEach(function (p) {
+          (p.serials || []).forEach(function (sn) { if (sn && !sudah['s' + sn]) { sudah['s' + sn] = 1; daftarSaran.push({ t: sn, s: p.tipe + (p.invoice ? ' · ' + p.invoice : '') }); } });
+          if (p.tipe && !sudah['t' + p.tipe]) { sudah['t' + p.tipe] = 1; daftarSaran.push({ t: p.tipe, s: 'Tipe unit' }); }
           var k = p.invoice || p.label || p.id;
           if (!inv[k]) { inv[k] = { invoice: p.invoice, tanggal: p.tanggal, noPo: p.noPo, items: [] }; order.push(k); }
           inv[k].items.push(p);
@@ -236,6 +268,9 @@
         '<p class="err" hidden></p><button class="btn" type="submit">Hubungkan</button></form>';
       view.innerHTML = h;
       var q = $('#q');
+      if (q) saran(q, function (t) {
+        return cocokkan(daftarSaran, t, function (o) { return [o.t]; });
+      }, function (o) { q.value = o.t; q.oninput(); q.blur(); });
       if (q) q.oninput = function () {
         var t = q.value.trim().toLowerCase(), n = 0;
         $$('.card.inv').forEach(function (c) {
@@ -290,12 +325,12 @@
   R.riwayatStaf = async function () {
     var daftar = await B.ringkasanCustomer();
     var h = '<h1>Riwayat pembelian</h1><p class="mut small">Mode staf: semua customer, termasuk harga.</p>' +
-      '<form id="f" class="cariS" novalidate><label>Cari serial, invoice, atau No. PO<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Contoh: 550F1152A73"></label>' +
+      '<form id="f" class="cariS" novalidate><label>Cari<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Nama customer, serial, tipe, invoice"></label>' +
       '<button class="btn sec" type="submit">Cari</button></form><div id="hasil"></div>';
     if (!daftar) h += '<div class="note warn">Daftar customer belum tersedia. Jalankan sinkronSekarang di Apps Script spreadsheet PENJUALAN.</div>';
     else {
       h += '<h2>Semua customer <span class="mut small">(' + daftar.length + ')</span></h2>' +
-        '<label class="cari">Saring<input id="saring" type="search" autocomplete="off" spellcheck="false" placeholder="Nama atau ID customer"></label><p class="mut small" id="sn" hidden></p>' +
+        '<p class="mut small" id="sn" hidden></p>' +
         '<div id="custs">' + daftar.map(function (c) {
           return '<details class="cust" data-id="' + esc(c.id) + '" data-q="' + esc((c.id + ' ' + (c.nama || '')).toLowerCase()) + '"><summary><span class="cn"><b>' + esc(c.nama || c.id) + '</b><span class="mut small">' + esc(c.id) + ' · ' + c.n + ' barang · terakhir ' + tgl(c.akhir) + '</span></span></summary><div class="cb"></div></details>';
         }).join('') + '</div>';
@@ -309,16 +344,35 @@
         catch (er) { cb.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
       });
     });
-    var sg = $('#saring');
-    if (sg) sg.oninput = function () {
-      var t = sg.value.trim().toLowerCase(), n = 0;
+    var f = $('#f'), box = $('#hasil'), nama = {}, tipeList = null;
+    (daftar || []).forEach(function (c) { nama[c.id] = c.nama; });
+    // daftar customer ikut tersaring saat mengetik
+    function saring() {
+      var t = f.q.value.trim().toLowerCase(), n = 0;
       $$('details.cust').forEach(function (d) { var hit = !t || d.dataset.q.indexOf(t) >= 0; d.hidden = !hit; if (hit) n++; });
-      var sn = $('#sn'); sn.hidden = !t; sn.textContent = n + ' customer.';
-    };
-    var f = $('#f'), box = $('#hasil');
+      var sn = $('#sn'); if (sn) { sn.hidden = !t; sn.textContent = n + ' customer cocok.'; }
+    }
+    f.q.addEventListener('input', function () { saring(); if (!f.q.value.trim()) box.innerHTML = ''; });
+    saran(f.q, async function (t) {
+      var ix = []; try { ix = await B.indeksSerial(); } catch (e) {}
+      if (!tipeList) { var tt = {}; tipeList = []; ix.forEach(function (r) { if (r.tipe && !tt[r.tipe]) { tt[r.tipe] = 1; tipeList.push(r.tipe); } }); }
+      var c = cocokkan(daftar || [], t, function (o) { return [o.nama || '', o.id]; }, 4).map(function (o) { return { jenis: 'c', t: o.nama || o.id, s: 'Customer · ' + o.id + ' · ' + o.n + ' barang', v: o.id }; });
+      var sr = cocokkan(ix, t, function (o) { return [o.sn]; }, 4).map(function (o) { return { jenis: 's', t: o.sn, s: o.tipe + ' · ' + (nama[o.cid] || o.cid), v: o.sn }; });
+      var tp = cocokkan(tipeList, t, function (o) { return [o]; }, 3).map(function (o) { return { jenis: 't', t: o, s: 'Tipe unit', v: o }; });
+      return c.concat(sr, tp).slice(0, 10);
+    }, function (o) {
+      if (o.jenis === 'c') {
+        f.q.value = o.t; box.innerHTML = '';
+        var d = $$('details.cust').filter(function (x) { return x.dataset.id === o.v; })[0];
+        $$('details.cust').forEach(function (x) { x.hidden = x !== d; });
+        var sn = $('#sn'); if (sn) sn.hidden = true;
+        if (d) { d.open = true; d.scrollIntoView({ block: 'start' }); }
+      } else { f.q.value = o.v; f.onsubmit(new Event('submit')); }
+    });
     f.onsubmit = async function (e) {
       e.preventDefault();
       var t = f.q.value.trim(); if (!t) { box.innerHTML = ''; return; }
+      f.q.blur(); $$('details.cust').forEach(function (x) { x.hidden = true; }); var sn = $('#sn'); if (sn) sn.hidden = true;
       box.innerHTML = '<p class="mut">Mencari…</p>';
       try {
         var ps = await B.cariPenjualan(t), per = {}, urut = [];
@@ -415,8 +469,7 @@
         return;
       }
       if (!st) {
-        h += '<form id="f" novalidate><label>Serial number<select name="serial"><option value="">Pilih serial number…</option>' +
-          units.map(function (u, i) { return '<option value="' + i + '">' + esc(u.serial) + '</option>'; }).join('') + '</select></label>' +
+        h += '<form id="f" novalidate><label>Serial number <small>ketik beberapa huruf, lalu pilih unit</small><input name="serial" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="Serial number atau tipe unit"></label>' +
           '<div id="hit" hidden></div>';
       } else {
         h += '<form id="f" novalidate><label>Serial number <small>staf: cari dari semua data penjualan</small><input name="serial" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
@@ -426,12 +479,27 @@
         '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request</button></form>';
       view.innerHTML = h;
       var f = $('#f'), pilih = null, hit = $('#hit');
+      function tampil(u) { pilih = u; hit.innerHTML = u ? kartuBeli(u) : ''; hit.hidden = !u; if (u && st) f.tipe.value = u.tipe; }
       if (!st) {
-        f.serial.onchange = function () {
-          pilih = units[f.serial.value] || null;
-          hit.innerHTML = pilih ? kartuBeli(pilih) : ''; hit.hidden = !pilih;
-        };
+        saran(f.serial, function (t) {
+          return cocokkan(units, t, function (u) { return [u.serial, u.tipe]; }).map(function (u) { return { t: u.serial, s: u.tipe, u: u }; });
+        }, function (o) { f.serial.value = o.u.serial; tampil(o.u); f.keluhan.focus(); });
+        f.serial.addEventListener('input', function () {
+          var sn = normId(f.serial.value);
+          tampil(units.filter(function (u) { return u.serial === sn; })[0] || null);
+        });
       } else {
+        // staf: saran dari indeks serial semua customer
+        var namaC = {};
+        B.ringkasanCustomer().then(function (d) { (d || []).forEach(function (c) { namaC[c.id] = c.nama; }); }).catch(function () {});
+        saran(f.serial, async function (t) {
+          var ix = []; try { ix = await B.indeksSerial(); } catch (e) {}
+          return cocokkan(ix, t, function (o) { return [o.sn, o.tipe]; }).map(function (o) { return { t: o.sn, s: o.tipe + ' · ' + (namaC[o.cid] || o.cid), o: o }; });
+        }, async function (r) {
+          f.serial.value = r.o.sn; f.tipe.value = r.o.tipe;
+          var u = null; try { u = await infoSerial(r.o.sn); } catch (e) {}
+          tampil(u || { cid: r.o.cid, perusahaan: namaC[r.o.cid] || r.o.cid, tipe: r.o.tipe, serial: r.o.sn });
+        });
         var urutCek = 0;
         f.serial.oninput = function () {
           var sn = normId(f.serial.value), no = ++urutCek;
@@ -447,7 +515,7 @@
       f.onsubmit = async function (e) {
         e.preventDefault(); errBox(f);
         var serial = st ? normId(f.serial.value) : (pilih && pilih.serial), tipe = st ? f.tipe.value.trim() : (pilih && pilih.tipe), kel = f.keluhan.value.trim();
-        if (!serial || !tipe) return errBox(f, st ? 'Serial number dan tipe unit wajib diisi.' : 'Pilih serial number unit.');
+        if (!serial || !tipe) return errBox(f, st ? 'Serial number dan tipe unit wajib diisi.' : 'Pilih serial number dari daftar unit Anda.');
         if (!kel) return errBox(f, 'Keluhan wajib diisi.');
         busy(f, true);
         try {

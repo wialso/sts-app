@@ -110,3 +110,6 @@ img.lamp{display:block;width:100%;height:auto;margin-top:10px;border:1px solid v
 .about .sub{color:var(--acc2);font-weight:600;margin:0 0 14px}
 ul.prod{margin:6px 0 0;padding-left:20px;font-size:14px}
 .hd{flex-wrap:wrap}.hd>h1,.hd>h3{overflow-wrap:anywhere}
+.sug button b{display:block;font-weight:600}
+.sug button span{display:block;font-size:12.5px;color:var(--mut)}
+.cariS+.sug,.cari+.sug{margin-top:-2px;margin-bottom:8px}
