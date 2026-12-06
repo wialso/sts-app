@@ -123,3 +123,5 @@ label.kd{flex-direction:row;align-items:center;gap:6px;border:1px solid #c5cbc4;
 label.kd input{width:auto;margin:0}
 .stf .row .btn{flex:1}
 form.card{display:flex;flex-direction:column;gap:10px}
+.tile{position:relative}
+.badge{position:absolute;top:10px;right:10px;min-width:24px;height:24px;padding:0 7px;border-radius:999px;background:var(--red);color:#fff;font:700 13px/24px inherit;font-family:inherit;font-style:normal;text-align:center}

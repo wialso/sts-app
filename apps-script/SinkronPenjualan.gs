@@ -17,13 +17,16 @@
  *   sinkronSekarang() kirim data penjualan + daftar unit
  *   sinkronProduk()  kirim daftar unit saja
  *   pasangJadwal()   sinkron otomatis tiap 1 jam
- *   hapusJadwal()    matikan sinkron otomatis
+ *   hapusJadwal()    matikan sinkron otomatis (juga cek permintaan baru)
+ *   cekPermintaanBaru() kirim email ke EMAIL_PEMILIK bila ada permintaan ID customer, request perbaikan,
+ *                    atau permintaan penawaran baru (dijadwalkan tiap 15 menit oleh pasangJadwal)
  *   resetStatus()    lupakan status sinkron, kirim ulang semua baris pada sinkron berikutnya
  */
 
 var PROJECT_ID = 'sts-app-695b6';
 var NAMA_SHEET = 'PJ LS';
 var NAMA_SHEET_UNIT = 'UNIT_LS';
+var EMAIL_PEMILIK = 'teamtigasts@gmail.com'; // penerima email pemberitahuan
 
 // Judul kolom di baris 1 (huruf besar/kecil dan spasi di tepi diabaikan)
 var KOLOM = {
@@ -355,8 +358,60 @@ function sinkronSekarang() {
 function pasangJadwal() {
   hapusJadwal();
   ScriptApp.newTrigger('sinkronSekarang').timeBased().everyHours(1).create();
-  Logger.log('Sinkron otomatis tiap 1 jam aktif.');
+  ScriptApp.newTrigger('cekPermintaanBaru').timeBased().everyMinutes(15).create();
+  Logger.log('Sinkron otomatis tiap 1 jam dan cek permintaan baru tiap 15 menit aktif.');
 }
 function hapusJadwal() {
-  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronSekarang') ScriptApp.deleteTrigger(t); });
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (['sinkronSekarang', 'cekPermintaanBaru'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+  });
+}
+
+// ---------------------------------------------------------------- email pemberitahuan
+/** Ambil dokumen koleksi yang dibuat setelah waktu tertentu (REST runQuery). */
+function dokumenBaru_(koleksi, sejak) {
+  var res = minta_('post', BASE + ':runQuery', { structuredQuery: {
+    from: [{ collectionId: koleksi }],
+    where: { fieldFilter: { field: { fieldPath: 'dibuat' }, op: 'GREATER_THAN', value: { timestampValue: sejak } } },
+    orderBy: [{ field: { fieldPath: 'dibuat' }, direction: 'ASCENDING' }],
+    limit: 50,
+  } });
+  return (Array.isArray(res) ? res : []).filter(function (r) { return r.document; }).map(function (r) {
+    var f = r.document.fields || {}, o = { _id: r.document.name.split('/').pop() };
+    Object.keys(f).forEach(function (k) { var v = f[k]; o[k] = v.stringValue != null ? v.stringValue : v.timestampValue || v.integerValue || v.doubleValue || (v.arrayValue ? (v.arrayValue.values || []).length : ''); });
+    return o;
+  });
+}
+/** Kirim email bila ada permintaan baru sejak pengecekan terakhir. */
+function cekPermintaanBaru() {
+  var p = PropertiesService.getScriptProperties(), sekarang = new Date().toISOString();
+  var sejak = p.getProperty('notif_sejak');
+  if (!sejak) { p.setProperty('notif_sejak', sekarang); Logger.log('Pengecekan pertama: mulai mencatat dari sekarang.'); return; }
+  var akses = dokumenBaru_('accessRequests', sejak).filter(function (x) { return x.status === 'menunggu'; });
+  var srv = dokumenBaru_('perbaikan', sejak), rfq = dokumenBaru_('penawaran', sejak);
+  var baris = [];
+  if (akses.length) {
+    baris.push('PERMINTAAN AKSES ID CUSTOMER (perlu persetujuan):');
+    akses.forEach(function (x) { baris.push('- ' + x.customerId + ': ' + x.email + (x.nama ? ' (' + x.nama + (x.perusahaan ? ', ' + x.perusahaan : '') + ')' : '')); });
+    baris.push('Buka aplikasi STS Surabaya > Persetujuan ID customer.', '');
+  }
+  if (srv.length) {
+    baris.push('REQUEST PERBAIKAN BARU:');
+    srv.forEach(function (x) { baris.push('- ' + x.no + ': ' + x.tipe + ' SN ' + x.serial + ' · ' + (x.perusahaan || x.nama || x.email) + (x.customerId ? ' (' + x.customerId + ')' : '')); });
+    baris.push('');
+  }
+  if (rfq.length) {
+    baris.push('PERMINTAAN PENAWARAN BARU:');
+    rfq.forEach(function (x) { baris.push('- ' + x.no + ': ' + x.items + ' item · ' + (x.perusahaan || x.nama || x.email) + (x.customerId ? ' (' + x.customerId + ')' : '')); });
+    baris.push('');
+  }
+  var semua = akses.concat(srv, rfq);
+  if (semua.length) {
+    var judul = 'STS App: ' + [akses.length ? akses.length + ' permintaan ID customer' : '', srv.length ? srv.length + ' request perbaikan' : '', rfq.length ? rfq.length + ' permintaan penawaran' : ''].filter(String).join(', ');
+    MailApp.sendEmail(EMAIL_PEMILIK, judul, baris.join('\n') + '\nPesan otomatis dari Apps Script "Sinkron STS App".');
+    Logger.log('Email dikirim: ' + judul);
+  } else Logger.log('Tidak ada permintaan baru.');
+  // waktu dokumen terakhir yang diproses (agar tidak ada yang terlewat)
+  var akhir = semua.reduce(function (m, x) { return x.dibuat > m ? x.dibuat : m; }, sejak);
+  p.setProperty('notif_sejak', akhir > sejak ? akhir : sekarang);
 }

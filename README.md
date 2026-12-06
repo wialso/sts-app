@@ -83,6 +83,9 @@ Harga satuan (HS) ditulis terpisah ke `hargaJual` agar tidak bisa dibaca akun pe
 Daftar unit untuk penawaran dibaca dari sheet `UNIT_LS` (kolom `TYPE_UNIT`, hanya `STATUS_UNIT` = Yes; `PL_UNIT` tidak dikirim)
 dan disimpan sebagai satu dokumen `produk/daftar`, ikut terkirim saat `sinkronSekarang` bila berubah.
 
+Email pemberitahuan: `cekPermintaanBaru` mengirim email ke `EMAIL_PEMILIK` (teamtigasts@gmail.com) bila ada permintaan ID customer,
+request perbaikan, atau permintaan penawaran baru. `pasangJadwal` menjadwalkannya tiap 15 menit.
+
 Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `sinkronProduk` (daftar unit saja), `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.
 
 ## Mengisi katalog dan event/promo (sebelum ada halaman admin)

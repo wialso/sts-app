@@ -131,6 +131,7 @@
     kat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></svg>',
     evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
     set: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M17 8h4M19 6v4M16 14h5M16 18h5"/></svg>',
+    cek: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
     info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
@@ -150,9 +151,11 @@
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
       '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
       '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
+      (st === 'pemilik' ? '<a class="tile" href="#/persetujuan">' + IC.cek + '<b>Persetujuan ID customer</b><span>Permintaan akses dari pelanggan</span><em class="badge" id="nAkses" hidden></em></a>' : '') +
       (st === 'pemilik' ? '<a class="tile" href="#/pengaturan">' + IC.set + '<b>Pengaturan staf</b><span>Peran staf dan kode marketing sales</span></a>' : '') +
       '<a class="tile" href="#/tentang">' + IC.info + '<b>Tentang</b><span>STS Surabaya, alamat, dan versi aplikasi</span></a>' +
       '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
+    if (st === 'pemilik') B.jumlahAksesMenunggu().then(function (n) { var b = $('#nAkses'); if (b && n) { b.textContent = n; b.hidden = false; } }).catch(function () {});
   };
 
   R.masuk = function (next) {
@@ -891,6 +894,35 @@
     } catch (e) { gagal(e); }
   };
 
+  // ----- Persetujuan ID customer (pemilik) -----
+  R.persetujuan = async function () {
+    setTop('Persetujuan ID customer', '#/'); loading();
+    try {
+      if ((await staf()) !== 'pemilik') { view.innerHTML = '<p class="empty">Menu ini khusus pemilik.</p>'; return; }
+      var xs = await B.aksesMenunggu();
+      var h = '<h1>Persetujuan ID customer</h1><p class="mut small">Permintaan muncul bila pelanggan memasukkan ID Customer yang sudah terhubung ke akun lain. Bila disetujui, akun tersebut ikut melihat riwayat pembelian ID itu.</p>';
+      if (!xs.length) h += '<p class="empty">Tidak ada permintaan yang menunggu.</p>';
+      xs.forEach(function (x, i) {
+        h += '<div class="card akses" data-i="' + i + '"><div class="hd"><h3>' + esc(x.customerId) + '</h3><span class="mut small">' + tglJam(x.dibuat) + '</span></div>' +
+          '<dl class="kv"><dt>Customer</dt><dd>' + esc(x.namaCustomer || '–') + '</dd>' +
+          '<dt>Akun utama</dt><dd>' + esc(x.ownerEmail || 'belum ada') + (x.jumlahAnggota > 1 ? ' <span class="mut">(+' + (x.jumlahAnggota - 1) + ' akun lain)</span>' : '') + '</dd>' +
+          '<dt>Peminta</dt><dd>' + esc(x.email) + '</dd><dt>Nama</dt><dd>' + esc(x.nama || '–') + '</dd><dt>Perusahaan</dt><dd>' + esc(x.perusahaan || '–') + '</dd></dl>' +
+          '<div class="row" style="margin-top:10px"><button class="btn red tolak" type="button">Tolak</button><button class="btn setuju" type="button">Setujui</button></div></div>';
+      });
+      view.innerHTML = h;
+      $$('.card.akses').forEach(function (c) {
+        var x = xs[c.dataset.i];
+        async function putus(ok) {
+          if (!(await tanya((ok ? 'Setujui ' : 'Tolak ') + x.email + ' untuk ID ' + x.customerId + '?' + (ok ? '\nAkun ini akan melihat riwayat pembelian ' + (x.namaCustomer || x.customerId) + '.' : ''), ok ? 'Setujui' : 'Tolak'))) return;
+          busy(c, true);
+          try { await B.putuskanAkses(x, ok); toast(ok ? 'Disetujui.' : 'Ditolak.'); R.persetujuan(); } catch (er) { toast(er.message); busy(c, false); }
+        }
+        $('.setuju', c).onclick = function () { putus(true); };
+        $('.tolak', c).onclick = function () { putus(false); };
+      });
+    } catch (e) { gagal(e); }
+  };
+
   // ----- Pengaturan staf (pemilik) -----
   var PERAN = { pemilik: 'Pemilik (semua akses + pengaturan)', sales: 'Sales (riwayat sesuai kode marketing)', repair: 'Repair (semua riwayat, perbaikan)' };
   function pilihKode(kodes, aktif, nama) {
@@ -1020,7 +1052,7 @@
   };
 
   // ---------- router ----------
-  var PERLU_LOGIN = { riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1 };
+  var PERLU_LOGIN = { riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
   function route() {
     if (!READY) return;
     var h = location.hash.replace(/^#\/?/, ''), q = '';
@@ -1046,6 +1078,7 @@
       case 'event': return R.event();
       case 'tentang': return R.tentang();
       case 'pengaturan': return R.pengaturan();
+      case 'persetujuan': return R.persetujuan();
       default: return R.home();
     }
   }

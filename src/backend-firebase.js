@@ -9,7 +9,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
-  serverTimestamp, limit,
+  serverTimestamp, limit, arrayUnion,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -248,6 +248,26 @@ window.STS = {
     const cols = kode ? kode.map((k) => collection(db, 'jualSales', k, 'baris')) : [collection(db, 'hargaJual')];
     const snaps = await Promise.all(cols.map((c) => getDocs(query(c, where('customerId', '==', cid)))));
     return snaps.flatMap((sn) => sn.docs.map(plain));
+  }),
+
+  // ----- persetujuan ID customer (pemilik) -----
+  aksesMenunggu: () => run(async () => {
+    const xs = (await getDocs(query(collection(db, 'accessRequests'), where('status', '==', 'menunggu')))).docs.map(plain).sort(byNewest);
+    for (const x of xs) {
+      try { const c = await getDoc(doc(db, 'customers', x.customerId)); if (c.exists()) { x.namaCustomer = c.data().nama; x.ownerEmail = c.data().ownerEmail || ''; x.jumlahAnggota = (c.data().members || []).length; } } catch (e) {}
+    }
+    return xs;
+  }),
+  jumlahAksesMenunggu: () => run(async () => (await getDocs(query(collection(db, 'accessRequests'), where('status', '==', 'menunggu')))).size),
+  putuskanAkses: (x, setuju) => run(async () => {
+    if (setuju) {
+      const ref = doc(db, 'customers', x.customerId), c = await getDoc(ref);
+      const tanpaPemilik = !c.exists() || !c.data().ownerUid;
+      await setDoc(ref, tanpaPemilik
+        ? { ownerUid: x.uid, ownerEmail: x.email, members: arrayUnion(x.uid), diklaim: serverTimestamp() }
+        : { members: arrayUnion(x.uid) }, { merge: true });
+    }
+    await updateDoc(doc(db, 'accessRequests', x.id), { status: setuju ? 'disetujui' : 'ditolak', diputus: serverTimestamp(), oleh: auth.currentUser.email });
   }),
 
   // ----- pengaturan staf (pemilik) -----

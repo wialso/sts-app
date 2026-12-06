@@ -176,6 +176,23 @@
     lampiran: function (no) { var d = load(); return wait((d.lampiran || {})[no] || null); },
     semuaPerbaikan: function () { return wait(load().perbaikan.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
     semuaPenawaran: function () { return wait(load().penawaran.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
+    aksesMenunggu: function () {
+      var d = load();
+      return wait(d.akses.filter(function (a) { return a.status === 'menunggu'; }).map(function (a) {
+        var c = d.customers[a.customerId] || {};
+        return Object.assign(clone(a), { namaCustomer: c.nama, ownerEmail: c.ownerEmail || '', jumlahAnggota: (c.members || []).length });
+      }));
+    },
+    jumlahAksesMenunggu: function () { return wait(load().akses.filter(function (a) { return a.status === 'menunggu'; }).length); },
+    putuskanAkses: function (x, setuju) {
+      var d = load();
+      d.akses.forEach(function (a) {
+        if (a.id !== x.id) return;
+        a.status = setuju ? 'disetujui' : 'ditolak';
+        if (setuju) { var c = d.customers[a.customerId]; if (c) { if (!c.ownerUid) { c.ownerUid = a.uid; c.ownerEmail = a.email; } if (c.members.indexOf(a.uid) < 0) c.members.push(a.uid); } }
+      });
+      save(); return wait();
+    },
     daftarStaf: function () {
       var d = load(), out = [];
       Object.keys(d.users).forEach(function (k) { var u = d.users[k]; if (u.role) out.push({ id: k, role: u.role, kode: u.kode || [], email: u.email, nama: (u.profil || {}).nama }); });

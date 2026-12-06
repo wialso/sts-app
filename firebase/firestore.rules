@@ -86,7 +86,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['customerId', 'uid', 'email', 'nama', 'perusahaan', 'status', 'dibuat'])
         && str(request.resource.data.customerId, 40);
       allow read: if isOwner() || (signedIn() && resource.data.uid == me());
-      allow update, delete: if isOwner();
+      // hanya pemilik yang menyetujui / menolak
+      allow update, delete: if isAdmin();
     }
 
     // Request perbaikan. ID dokumen = nomor tiket.
