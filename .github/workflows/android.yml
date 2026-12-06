@@ -38,6 +38,14 @@ jobs:
           cp -r resources/android/res/. "$RES/"
           find "$RES" -name splash.png -exec cp resources/android/res/drawable/splash.png {} \;
 
+      - name: Firebase Cloud Messaging (notifikasi)
+        run: |
+          cp resources/android/google-services.json android/app/google-services.json
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />#' $M
+          sed -i 's#</application>#    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_sts" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="sts" />\n    </application>#' $M
+          grep -n "google-services" android/app/build.gradle android/build.gradle || true
+
       - name: Izin lokasi (peta Request kunjungan)
         run: |
           M=android/app/src/main/AndroidManifest.xml

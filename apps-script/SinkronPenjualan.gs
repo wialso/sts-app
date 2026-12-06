@@ -20,6 +20,8 @@
  *   hapusJadwal()    matikan sinkron otomatis (juga cek permintaan baru)
  *   cekPermintaanBaru() kirim email ke EMAIL_PEMILIK bila ada permintaan ID customer, request perbaikan,
  *                    atau permintaan penawaran baru (dijadwalkan tiap 15 menit oleh pasangJadwal)
+ *   kirimNotifikasi() notifikasi push (Firebase Cloud Messaging) ke HP pelanggan dan staf saat status
+ *                    perbaikan/penawaran/request berubah (dijadwalkan tiap 5 menit oleh pasangJadwal)
  *   resetStatus()    lupakan status sinkron, kirim ulang semua baris pada sinkron berikutnya
  */
 
@@ -359,25 +361,27 @@ function pasangJadwal() {
   hapusJadwal();
   ScriptApp.newTrigger('sinkronSekarang').timeBased().everyHours(1).create();
   ScriptApp.newTrigger('cekPermintaanBaru').timeBased().everyMinutes(15).create();
-  Logger.log('Sinkron otomatis tiap 1 jam dan cek permintaan baru tiap 15 menit aktif.');
+  ScriptApp.newTrigger('kirimNotifikasi').timeBased().everyMinutes(5).create();
+  Logger.log('Sinkron tiap 1 jam, email permintaan baru tiap 15 menit, notifikasi HP tiap 5 menit aktif.');
 }
 function hapusJadwal() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (['sinkronSekarang', 'cekPermintaanBaru'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
+    if (['sinkronSekarang', 'cekPermintaanBaru', 'kirimNotifikasi'].indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t);
   });
 }
 
 // ---------------------------------------------------------------- email pemberitahuan
 /** Ambil dokumen koleksi yang dibuat setelah waktu tertentu (REST runQuery). */
-function dokumenBaru_(koleksi, sejak) {
+function dokumenBaru_(koleksi, sejak, bidang) {
+  bidang = bidang || 'dibuat';
   var res = minta_('post', BASE + ':runQuery', { structuredQuery: {
     from: [{ collectionId: koleksi }],
-    where: { fieldFilter: { field: { fieldPath: 'dibuat' }, op: 'GREATER_THAN', value: { timestampValue: sejak } } },
-    orderBy: [{ field: { fieldPath: 'dibuat' }, direction: 'ASCENDING' }],
+    where: { fieldFilter: { field: { fieldPath: bidang }, op: 'GREATER_THAN', value: { timestampValue: sejak } } },
+    orderBy: [{ field: { fieldPath: bidang }, direction: 'ASCENDING' }],
     limit: 50,
   } });
   return (Array.isArray(res) ? res : []).filter(function (r) { return r.document; }).map(function (r) {
-    var f = r.document.fields || {}, o = { _id: r.document.name.split('/').pop() };
+    var f = r.document.fields || {}, o = { _id: r.document.name.split('/').pop(), _name: r.document.name };
     Object.keys(f).forEach(function (k) { var v = f[k]; o[k] = v.stringValue != null ? v.stringValue : v.timestampValue || v.integerValue || v.doubleValue || (v.arrayValue ? (v.arrayValue.values || []).length : ''); });
     return o;
   });
@@ -419,4 +423,157 @@ function cekPermintaanBaru() {
   // waktu dokumen terakhir yang diproses (agar tidak ada yang terlewat)
   var akhir = semua.reduce(function (m, x) { return x.dibuat > m ? x.dibuat : m; }, sejak);
   p.setProperty('notif_sejak', akhir > sejak ? akhir : sekarang);
+}
+
+// ---------------------------------------------------------------- notifikasi HP (Firebase Cloud Messaging)
+var LBL_SRV = {
+  'Diajukan': 'Menunggu unit dikirim', 'Unit diterima': 'Unit sudah diterima STS Surabaya', 'Pemeriksaan': 'Unit sedang diperiksa teknisi',
+  'Penawaran biaya': 'Menunggu persetujuan biaya perbaikan', 'Dalam perbaikan': 'Perbaikan sedang dikerjakan',
+  'Selesai diperbaiki': 'Selesai diperbaiki, unit siap diambil atau dikirim', 'Unit dikembalikan': 'Unit dikembalikan',
+  'Diserahkan': 'Selesai, unit sudah diserahkan', 'Dibatalkan': 'Dibatalkan',
+};
+var LBL_KJG = { 'Dihubungi': 'Sudah dihubungi STS Surabaya', 'Dijadwalkan': 'Kunjungan teknisi dijadwalkan', 'Selesai': 'Selesai', 'Dibatalkan': 'Dibatalkan' };
+
+/** Nilai REST Firestore -> nilai JS (string, angka, array, map). */
+function dariNilai_(v) {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(dariNilai_);
+  if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = dariNilai_(f[k]); }); return o; }
+  return null;
+}
+function bacaDok_(path) {
+  var res = UrlFetchApp.fetch(BASE + '/' + path, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': PROJECT_ID }, muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() >= 300) throw new Error('Firestore ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  var f = JSON.parse(res.getContentText()).fields || {}, o = {};
+  Object.keys(f).forEach(function (k) { o[k] = dariNilai_(f[k]); });
+  return o;
+}
+function daftarStaf_() {
+  var res = minta_('post', BASE + ':runQuery', { structuredQuery: { from: [{ collectionId: 'staff' }], limit: 200 } });
+  return (Array.isArray(res) ? res : []).filter(function (r) { return r.document; }).map(function (r) {
+    var f = r.document.fields || {};
+    return { uid: r.document.name.split('/').pop(), role: dariNilai_(f.role), kode: dariNilai_(f.kode) || [], email: dariNilai_(f.email) || '' };
+  });
+}
+/** Kode marketing pemegang customer (dari ringkasan/customer_{KODE}). */
+function kodeCustomer_(cid, cache) {
+  if (!cache.kode) {
+    cache.kode = {};
+    var ks = (bacaDok_('ringkasan/kode') || {}).daftar || [];
+    ks.forEach(function (k) {
+      ((bacaDok_('ringkasan/customer_' + k.kode) || {}).daftar || []).forEach(function (c) { (cache.kode[c.id] = cache.kode[c.id] || []).push(k.kode); });
+    });
+  }
+  return cache.kode[cid] || [];
+}
+/** Penerima staf: 'repair' | 'pemilik' | 'semua' | 'sales' (sesuai kode marketing customer) | 'oleh' (staf pengirim harga) */
+function penerimaStaf_(jenis, x, cache) {
+  var st = cache.staf || (cache.staf = daftarStaf_()), out = [];
+  st.forEach(function (s) {
+    var ok = s.role === 'pemilik';
+    if (jenis === 'semua') ok = true;
+    if (jenis === 'repair' && s.role === 'repair') ok = true;
+    if (jenis === 'sales' || jenis === 'oleh') {
+      if (!x.customerId) ok = true; // calon pelanggan tanpa ID: semua staf
+      else if (s.role === 'sales') {
+        var kc = kodeCustomer_(x.customerId, cache);
+        if (s.kode.some(function (k) { return kc.indexOf(k) >= 0; })) ok = true;
+      }
+      if (jenis === 'oleh' && x.oleh && s.email && s.email.toLowerCase() === String(x.oleh).toLowerCase()) ok = true;
+    }
+    if (ok) out.push(s.uid);
+  });
+  return out;
+}
+function kirimFcm_(token, judul, isi, link) {
+  var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + PROJECT_ID + '/messages:send', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ message: {
+      token: token,
+      notification: { title: judul, body: isi },
+      data: { link: link || '#/' },
+      android: { priority: 'high', notification: { channel_id: 'sts', icon: 'ic_stat_sts', color: '#1d8a4a' } },
+    } }),
+  });
+  var c = res.getResponseCode();
+  if (c < 300) return 'ok';
+  var t = res.getContentText();
+  if (c === 404 || /UNREGISTERED|INVALID_ARGUMENT.*registration/i.test(t)) return 'invalid';
+  Logger.log('FCM ' + c + ': ' + t.slice(0, 300));
+  return 'error';
+}
+function kirimKe_(uids, judul, isi, link, n) {
+  var sudah = {};
+  uids.forEach(function (uid) {
+    if (!uid || sudah[uid]) return;
+    sudah[uid] = 1;
+    var u = bacaDok_('users/' + uid), tokens = (u && u.fcmTokens) || [], buang = [];
+    tokens.forEach(function (t) { var r = kirimFcm_(t, judul, isi, link); if (r === 'ok') n.kirim++; if (r === 'invalid') buang.push(t); });
+    if (buang.length) commit_([{ transform: { document: DOCROOT + '/users/' + uid, fieldTransforms: [{ fieldPath: 'fcmTokens', removeAllFromArray: { values: buang.map(nilai_) } }] } }]);
+  });
+}
+function tandai_(name, status) {
+  commit_([{ update: { name: name, fields: { notif: nilai_(status) } }, updateMask: { fieldPaths: ['notif'] } }]);
+}
+
+/** Kirim notifikasi HP untuk perubahan sejak pengecekan terakhir. Dijadwalkan tiap 5 menit. */
+function kirimNotifikasi() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(5000)) return;
+  try {
+    var p = PropertiesService.getScriptProperties(), mulai = new Date(), sejak = p.getProperty('push_sejak');
+    if (!sejak) { p.setProperty('push_sejak', mulai.toISOString()); Logger.log('Notifikasi aktif mulai sekarang.'); return; }
+    var cache = {}, n = { kirim: 0, kejadian: 0 };
+
+    dokumenBaru_('perbaikan', sejak, 'diubah').forEach(function (x) {
+      if (!x.status || x.notif === x.status) return;
+      var link = '#/perbaikan/' + x._id, siapa = x.perusahaan || x.nama || x.email || '';
+      if (x.status === 'Diajukan') kirimKe_(penerimaStaf_('repair', x, cache), 'Request perbaikan baru', x.no + ' · ' + x.tipe + ' SN ' + x.serial + ' · ' + siapa, link, n);
+      else if (x.status === 'Penawaran disetujui' || x.status === 'Penawaran ditolak')
+        kirimKe_(penerimaStaf_('repair', x, cache), 'Biaya perbaikan ' + (x.status === 'Penawaran disetujui' ? 'disetujui' : 'ditolak'), x.no + ' · ' + x.tipe + ' · ' + siapa, link, n);
+      else kirimKe_([x.uid], 'Perbaikan ' + x.no, (LBL_SRV[x.status] || x.status) + (x.status === 'Penawaran biaya' && x.biaya ? ': Rp ' + String(Math.round(Number(x.biaya))).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '') + ' · ' + x.tipe, link, n);
+      tandai_(x._name, x.status); n.kejadian++;
+    });
+
+    dokumenBaru_('penawaran', sejak, 'diubah').forEach(function (x) {
+      if (!x.status || x.notif === x.status) return;
+      var link = '#/penawaran/' + x._id, siapa = x.perusahaan || x.nama || x.email || '';
+      if (x.status === 'Diajukan') kirimKe_(penerimaStaf_('sales', x, cache), 'Permintaan penawaran baru', x.no + ' · ' + x.items + ' item · ' + siapa + (x.customerId ? ' (' + x.customerId + ')' : ''), link, n);
+      else if (x.status === 'Penawaran dikirim') kirimKe_([x.uid], 'Penawaran harga ' + x.no, 'Penawaran harga sudah dikirim STS Surabaya.', link, n);
+      else if (x.status === 'Diterima' || x.status === 'Ditolak') kirimKe_(penerimaStaf_('oleh', x, cache), 'Penawaran ' + (x.status === 'Diterima' ? 'diterima' : 'ditolak'), x.no + ' · ' + siapa, link, n);
+      tandai_(x._name, x.status); n.kejadian++;
+    });
+
+    dokumenBaru_('requestKunjungan', sejak, 'diubah').forEach(function (x) {
+      if (!x.status || x.notif === x.status) return;
+      var link = '#/request-kunjungan';
+      if (x.status === 'Diajukan') kirimKe_(penerimaStaf_('semua', x, cache), 'Request kunjungan baru', x.perusahaan + ' · ' + x.cp + ' · WA ' + x.wa, link, n);
+      else kirimKe_([x.uid], 'Request kunjungan ' + x.no, LBL_KJG[x.status] || x.status, link, n);
+      tandai_(x._name, x.status); n.kejadian++;
+    });
+
+    dokumenBaru_('accessRequests', sejak, 'dibuat').forEach(function (x) {
+      if (x.status !== 'menunggu' || x.notif === 'menunggu') return;
+      kirimKe_(penerimaStaf_('pemilik', x, cache), 'Permintaan ID customer', x.customerId + ' · ' + x.email, '#/persetujuan', n);
+      tandai_(x._name, 'menunggu'); n.kejadian++;
+    });
+    dokumenBaru_('accessRequests', sejak, 'diputus').forEach(function (x) {
+      if (x.status === 'menunggu' || x.notif === x.status) return;
+      kirimKe_([x.uid], 'ID Customer ' + x.customerId, x.status === 'disetujui' ? 'Permintaan akses disetujui. Riwayat pembelian sudah bisa dilihat.' : 'Permintaan akses tidak disetujui.', '#/riwayat', n);
+      tandai_(x._name, x.status); n.kejadian++;
+    });
+
+    // mundur 2 menit agar perubahan yang tercatat bersamaan tidak terlewat (penanda "notif" mencegah kirim ganda)
+    p.setProperty('push_sejak', new Date(mulai.getTime() - 120000).toISOString());
+    if (n.kejadian) Logger.log('Notifikasi: ' + n.kejadian + ' kejadian, ' + n.kirim + ' terkirim.');
+  } finally {
+    lock.releaseLock();
+  }
 }

@@ -1331,18 +1331,56 @@
         busy(f, false);
       };
       $('#pw').onclick = async function () { try { await B.lupa(USER.email); toast('Link ganti password dikirim ke ' + USER.email + '.'); } catch (er) { toast(er.message); } };
-      $('#out').onclick = async function () { await B.keluar(); PROFIL = null; go('#/'); };
+      $('#out').onclick = async function () { await lepasNotifikasi(); await B.keluar(); PROFIL = null; go('#/'); };
       var fd = $('#fd');
       fd.onsubmit = async function (e) {
         e.preventDefault(); errBox(fd);
         if (!fd.pass.value) return errBox(fd, 'Masukkan password untuk konfirmasi.');
         if (!(await tanya('Hapus akun ' + USER.email + '? Tindakan ini tidak bisa dibatalkan.', 'Hapus'))) return;
         busy(fd, true);
-        try { await B.hapusAkun(fd.pass.value); PROFIL = null; toast('Akun dihapus.'); go('#/'); }
+        try { await lepasNotifikasi(); await B.hapusAkun(fd.pass.value); PROFIL = null; toast('Akun dihapus.'); go('#/'); }
         catch (er) { errBox(fd, er.message); busy(fd, false); }
       };
     } catch (e) { gagal(e); }
   };
+
+  // ---------- notifikasi (hanya di aplikasi Android) ----------
+  var PUSH = { siap: false, token: null, uid: null };
+  function pluginPush() {
+    var C = window.Capacitor;
+    return C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.PushNotifications;
+  }
+  async function aktifkanNotifikasi() {
+    var P = pluginPush();
+    if (!P || !USER || !USER.emailVerified || PUSH.uid === USER.uid) return;
+    PUSH.uid = USER.uid;
+    try {
+      if (!PUSH.siap) {
+        PUSH.siap = true;
+        P.addListener('registration', function (t) {
+          PUSH.token = t.value;
+          if (USER) B.simpanToken(t.value).catch(function () {});
+        });
+        P.addListener('registrationError', function () {});
+        // notifikasi saat aplikasi terbuka: tampilkan sebagai toast
+        P.addListener('pushNotificationReceived', function (n) { toast((n.title ? n.title + ': ' : '') + (n.body || '')); });
+        // notifikasi diketuk: buka halaman terkait
+        P.addListener('pushNotificationActionPerformed', function (a) {
+          var link = a && a.notification && a.notification.data && a.notification.data.link;
+          if (link && /^#\//.test(link)) location.hash = link;
+        });
+        try { await P.createChannel({ id: 'sts', name: 'STS Surabaya', description: 'Status perbaikan, penawaran, dan permintaan', importance: 4, visibility: 1 }); } catch (e) {}
+      }
+      var izin = await P.checkPermissions();
+      if (izin.receive === 'prompt' || izin.receive === 'prompt-with-rationale') izin = await P.requestPermissions();
+      if (izin.receive !== 'granted') { PUSH.uid = null; return; }
+      await P.register();
+    } catch (e) { PUSH.uid = null; }
+  }
+  async function lepasNotifikasi() {
+    var t = PUSH.token; PUSH.uid = null;
+    if (t) { try { await B.hapusToken(t); } catch (e) {} }
+  }
 
   // ---------- router ----------
   var PERLU_LOGIN = { 'request-kunjungan': 1, kunjungan: 1, riwayat: 1, perbaikan: 1, penawaran: 1, akun: 1, pengaturan: 1, persetujuan: 1 };
@@ -1360,6 +1398,7 @@
     }
     if ((p0 === 'masuk' || p0 === 'daftar') && USER) return go(next || '#/');
     if (USER && USER.emailVerified && !ID_AWAL_CEK) hubungkanIdAwal();
+    if (USER && USER.emailVerified) aktifkanNotifikasi();
     switch (p0) {
       case 'masuk': return R.masuk(next);
       case 'daftar': return R.daftar(next);

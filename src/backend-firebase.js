@@ -9,7 +9,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
-  serverTimestamp, limit, arrayUnion,
+  serverTimestamp, limit, arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -249,6 +249,10 @@ window.STS = {
     const snaps = await Promise.all(cols.map((c) => getDocs(query(c, where('customerId', '==', cid)))));
     return snaps.flatMap((sn) => sn.docs.map(plain));
   }),
+
+  // ----- token notifikasi (Firebase Cloud Messaging) -----
+  simpanToken: (token) => run(() => setDoc(doc(db, 'users', auth.currentUser.uid), { fcmTokens: arrayUnion(token) }, { merge: true })),
+  hapusToken: (token) => run(() => updateDoc(doc(db, 'users', auth.currentUser.uid), { fcmTokens: arrayRemove(token) })),
 
   // ----- riwayat kunjungan teknisi -----
   kunjungan: (cid) => run(async () => (await getDocs(collection(db, 'customers', cid, 'kunjungan'))).docs.map(plain)),

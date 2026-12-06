@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "477516082127",
+    "project_id": "sts-app-695b6",
+    "storage_bucket": "sts-app-695b6.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:477516082127:android:f65dcbf6d5ebfb4b5f00ba",
+        "android_client_info": {
+          "package_name": "id.stssurabaya.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBtlk43QK1YQ34u8BYo0WrY-I9NIjyO28Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

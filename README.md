@@ -103,3 +103,14 @@ Hanya kolom ID DETAIL, WO NO, ID CUSTOMER, CUSTOMER, ENGINEER, JOB DESCRIPTION, 
 SJR REFERENCE, CP, PHONE, TYPE, ALAMAT, db_time, user_time yang dikirim. ID customer dijadikan huruf besar.
 
 Fungsi: `cekData`, `sinkronKunjungan`, `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.
+
+## Notifikasi HP (Firebase Cloud Messaging)
+
+- Aplikasi Android: plugin `@capacitor/push-notifications`, `resources/android/google-services.json` (disalin di CI),
+  ikon `ic_stat_sts`, kanal `sts`. Setelah login dan izin notifikasi, token disimpan di `users/{uid}.fcmTokens` dan dihapus saat keluar.
+- Pengirim: `kirimNotifikasi` di `SinkronPenjualan.gs`, tiap 5 menit (paket Spark, tanpa Cloud Functions). Membaca dokumen yang
+  `diubah` sejak pengecekan terakhir, menandai `notif` = status yang sudah diberi tahu.
+- Penerima: request perbaikan baru dan jawaban biaya -> repair + pemilik; perubahan status perbaikan, harga penawaran dikirim,
+  status request kunjungan, keputusan ID customer -> pelanggan; permintaan penawaran baru -> sales dengan kode marketing customer
+  + pemilik (tanpa ID Customer: semua staf); penawaran diterima/ditolak -> sales pengirim harga + sales kode + pemilik;
+  request kunjungan baru -> semua staf; permintaan ID customer -> pemilik.

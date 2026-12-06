@@ -34,7 +34,8 @@ service cloud.firestore {
     match /users/{uid} {
       allow read: if signedIn() && (me() == uid || isStaff());
       allow create, update: if signedIn() && me() == uid
-        && request.resource.data.keys().hasOnly(['email', 'nama', 'perusahaan', 'hp', 'idCustomer', 'dibuat', 'diubah'])
+        && request.resource.data.keys().hasOnly(['email', 'nama', 'perusahaan', 'hp', 'idCustomer', 'fcmTokens', 'dibuat', 'diubah'])
+        && (!('fcmTokens' in request.resource.data) || (request.resource.data.fcmTokens is list && request.resource.data.fcmTokens.size() <= 10))
         && optStr(request.resource.data, 'idCustomer', 40)
         && optStr(request.resource.data, 'nama', 100)
         && optStr(request.resource.data, 'perusahaan', 120)
