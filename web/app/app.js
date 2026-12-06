@@ -24,6 +24,7 @@
     return prefix + '-' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + s;
   }
   var MAKS_RFQ = 10;
+  var ALAMAT = 'Jl. Dukuh Kupang XX No. 52, Surabaya, Jawa Timur 60225';
   function ringkas(s) { return String(s || '').toLowerCase().replace(/[\s\-_.\/()]+/g, ''); }
   function ymd(v) {
     if (!v) return '';
@@ -53,6 +54,8 @@
   function errBox(form, msg) { var e = $('.err', form); if (e) { e.textContent = msg || ''; e.hidden = !msg; } }
   var ST_CLS = {
     'Diajukan': 'c-info', 'Diproses': 'c-wait', 'Menunggu unit': 'c-wait', 'Diperbaiki': 'c-wait', 'Selesai': 'c-ok', 'Dibatalkan': 'c-mut',
+    'Unit diterima': 'c-wait', 'Pemeriksaan': 'c-wait', 'Penawaran biaya': 'c-info', 'Penawaran disetujui': 'c-ok', 'Penawaran ditolak': 'c-no',
+    'Dalam perbaikan': 'c-wait', 'Selesai diperbaiki': 'c-ok', 'Unit dikembalikan': 'c-mut', 'Diserahkan': 'c-ok',
     'Penawaran dikirim': 'c-ok', 'Diterima': 'c-ok', 'Ditolak': 'c-no', 'Kedaluwarsa': 'c-mut', 'menunggu': 'c-wait', 'disetujui': 'c-ok', 'ditolak': 'c-no',
   };
   function chip(s, label) { return '<span class="chip ' + (ST_CLS[s] || 'c-mut') + '">' + esc(label || s) + '</span>'; }
@@ -92,6 +95,7 @@
     rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
     kat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></svg>',
     evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
+    info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
 
@@ -110,6 +114,7 @@
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
       '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
       '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
+      '<a class="tile" href="#/tentang">' + IC.info + '<b>Tentang</b><span>STS Surabaya, alamat, dan versi aplikasi</span></a>' +
       '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
   };
 
@@ -191,7 +196,7 @@
   R.riwayat = async function () {
     setTop('Riwayat pembelian', '#/'); loading();
     try {
-      if (await staf()) return R.riwayatStaf();
+      if (await staf()) return await R.riwayatStaf();
       var cs = await B.customersSaya(), ak = await B.permintaanAkses();
       var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
       var h = '<h1>Riwayat pembelian</h1>';
@@ -256,141 +261,302 @@
     } catch (e) { gagal(e); }
   };
 
-  // Staf: cari semua penjualan (dengan harga) per ID customer, nama customer, serial, invoice, atau No. PO
-  R.riwayatStaf = function (awal) {
-    view.innerHTML = '<h1>Riwayat pembelian</h1><p class="mut small">Mode staf: semua customer, termasuk harga.</p>' +
-      '<form id="f" class="cariS" novalidate><label>Cari<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="ID customer, awal nama customer, serial, invoice, No. PO"></label>' +
-      '<button class="btn" type="submit">Cari</button></form><div id="hasil"></div>';
+  // ----- Riwayat pembelian: staf -----
+  function htmlInvoice(rows) {
+    var inv = {}, urut = [];
+    rows.forEach(function (p) {
+      var k = p.invoice || p.label;
+      if (!inv[k]) { inv[k] = { invoice: p.invoice, tanggal: p.tanggal, noPo: p.noPo, items: [] }; urut.push(k); }
+      inv[k].items.push(p);
+    });
+    urut.sort(function (a, b) { return String(inv[b].tanggal).localeCompare(String(inv[a].tanggal)) || String(b).localeCompare(String(a)); });
+    return urut.map(function (k) {
+      var v = inv[k], tot = 0;
+      var isi = v.items.map(function (p) {
+        var sr = (p.serials || []).filter(Boolean), hs = typeof p.hargaSatuan === 'number';
+        if (hs) tot += p.hargaSatuan * (Number(p.qty) || 0);
+        return '<div class="li"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
+          '<dl class="kv"><dt>Jumlah</dt><dd>' + esc(p.qty == null ? '–' : p.qty) + '</dd>' +
+          '<dt>Harga satuan</dt><dd>' + (hs ? rupiah(p.hargaSatuan) + ' <span class="mut small">(sebelum PPN)</span>' : '–') + '</dd>' +
+          (sr.length ? '<dt>Serial</dt><dd>' + sr.map(esc).join('<br>') + '</dd>' : '') + '</dl></div>';
+      }).join('');
+      return '<div class="card inv"><div class="hd"><h3>' + esc(v.invoice || '–') + '</h3><span class="mut small">' + tgl(v.tanggal) + '</span></div>' +
+        (v.noPo ? '<p class="mut small" style="margin:0">No. PO ' + esc(v.noPo) + '</p>' : '') + isi +
+        (tot ? '<p class="small" style="margin:10px 0 0;text-align:right"><b>Total ' + rupiah(tot) + '</b> <span class="mut">(sebelum PPN)</span></p>' : '') + '</div>';
+    }).join('');
+  }
+
+  // Semua customer tampil sebagai daftar yang bisa dibuka; isi dimuat saat dibuka (hemat kuota baca)
+  R.riwayatStaf = async function () {
+    var daftar = await B.ringkasanCustomer();
+    var h = '<h1>Riwayat pembelian</h1><p class="mut small">Mode staf: semua customer, termasuk harga.</p>' +
+      '<form id="f" class="cariS" novalidate><label>Cari serial, invoice, atau No. PO<input name="q" type="search" autocomplete="off" spellcheck="false" placeholder="Contoh: 550F1152A73"></label>' +
+      '<button class="btn sec" type="submit">Cari</button></form><div id="hasil"></div>';
+    if (!daftar) h += '<div class="note warn">Daftar customer belum tersedia. Jalankan sinkronSekarang di Apps Script spreadsheet PENJUALAN.</div>';
+    else {
+      h += '<h2>Semua customer <span class="mut small">(' + daftar.length + ')</span></h2>' +
+        '<label class="cari">Saring<input id="saring" type="search" autocomplete="off" spellcheck="false" placeholder="Nama atau ID customer"></label><p class="mut small" id="sn" hidden></p>' +
+        '<div id="custs">' + daftar.map(function (c) {
+          return '<details class="cust" data-id="' + esc(c.id) + '" data-q="' + esc((c.id + ' ' + (c.nama || '')).toLowerCase()) + '"><summary><span class="cn"><b>' + esc(c.nama || c.id) + '</b><span class="mut small">' + esc(c.id) + ' · ' + c.n + ' barang · terakhir ' + tgl(c.akhir) + '</span></span></summary><div class="cb"></div></details>';
+        }).join('') + '</div>';
+    }
+    view.innerHTML = h;
+    $$('details.cust').forEach(function (d) {
+      d.addEventListener('toggle', async function () {
+        if (!d.open || d.dataset.ok) return;
+        var cb = $('.cb', d); cb.innerHTML = '<p class="mut small">Memuat…</p>';
+        try { var rows = await B.penjualanCustomer(d.dataset.id); cb.innerHTML = rows.length ? htmlInvoice(rows) : '<p class="mut">Belum ada data.</p>'; d.dataset.ok = '1'; }
+        catch (er) { cb.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
+      });
+    });
+    var sg = $('#saring');
+    if (sg) sg.oninput = function () {
+      var t = sg.value.trim().toLowerCase(), n = 0;
+      $$('details.cust').forEach(function (d) { var hit = !t || d.dataset.q.indexOf(t) >= 0; d.hidden = !hit; if (hit) n++; });
+      var sn = $('#sn'); sn.hidden = !t; sn.textContent = n + ' customer.';
+    };
     var f = $('#f'), box = $('#hasil');
     f.onsubmit = async function (e) {
       e.preventDefault();
-      var t = f.q.value.trim(); if (!t) return;
+      var t = f.q.value.trim(); if (!t) { box.innerHTML = ''; return; }
       box.innerHTML = '<p class="mut">Mencari…</p>';
       try {
-        var ps = await B.cariPenjualan(t), cust = {}, urutC = [];
-        ps.forEach(function (p) {
-          var c = p.customerId || '–';
-          if (!cust[c]) { cust[c] = { nama: p.namaCustomer, inv: {}, urut: [] }; urutC.push(c); }
-          var k = p.invoice || p.label;
-          if (!cust[c].inv[k]) { cust[c].inv[k] = { invoice: p.invoice, tanggal: p.tanggal, noPo: p.noPo, items: [] }; cust[c].urut.push(k); }
-          cust[c].inv[k].items.push(p);
-        });
-        var h = '<p class="mut small">' + (ps.length ? ps.length + ' baris ditemukan.' : 'Tidak ada yang cocok dengan "' + esc(t) + '".') + '</p>';
-        urutC.forEach(function (c) {
-          var C = cust[c];
-          C.urut.sort(function (a, b) { return String(C.inv[b].tanggal).localeCompare(String(C.inv[a].tanggal)); });
-          h += '<h2>' + esc(C.nama || c) + ' <span class="mut small">(' + esc(c) + ')</span></h2>';
-          C.urut.forEach(function (k) {
-            var v = C.inv[k], tot = 0;
-            h += '<div class="card inv"><div class="hd"><h3>' + esc(v.invoice || '–') + '</h3><span class="mut small">' + tgl(v.tanggal) + '</span></div>' +
-              (v.noPo ? '<p class="mut small" style="margin:0">No. PO ' + esc(v.noPo) + '</p>' : '') +
-              v.items.map(function (p) {
-                var sr = (p.serials || []).filter(Boolean), hs = typeof p.hargaSatuan === 'number';
-                if (hs) tot += p.hargaSatuan * (Number(p.qty) || 0);
-                return '<div class="li"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
-                  '<dl class="kv"><dt>Jumlah</dt><dd>' + esc(p.qty == null ? '–' : p.qty) + '</dd>' +
-                  '<dt>Harga satuan</dt><dd>' + (hs ? rupiah(p.hargaSatuan) + ' <span class="mut small">(sebelum PPN)</span>' : '–') + '</dd>' +
-                  (sr.length ? '<dt>Serial</dt><dd>' + sr.map(esc).join('<br>') + '</dd>' : '') + '</dl></div>';
-              }).join('') + (tot ? '<p class="small" style="margin:10px 0 0;text-align:right"><b>Total ' + rupiah(tot) + '</b> <span class="mut">(sebelum PPN)</span></p>' : '') + '</div>';
-          });
-        });
-        box.innerHTML = h;
+        var ps = await B.cariPenjualan(t), per = {}, urut = [];
+        ps.forEach(function (p) { var c = p.customerId || '–'; if (!per[c]) { per[c] = []; urut.push(c); } per[c].push(p); });
+        box.innerHTML = '<p class="mut small">' + (ps.length ? ps.length + ' barang ditemukan.' : 'Tidak ada yang cocok dengan "' + esc(t) + '".') + '</p>' +
+          urut.map(function (c) { return '<h3 class="ch">' + esc(per[c][0].namaCustomer || c) + ' <span class="mut small">(' + esc(c) + ')</span></h3>' + htmlInvoice(per[c]); }).join('');
       } catch (er) { box.innerHTML = '<div class="note warn">' + esc(er.message) + '</div>'; }
     };
-    if (awal) { f.q.value = awal; f.onsubmit(new Event('submit')); }
   };
 
   // ----- Request perbaikan -----
+  var SRV = ['Diajukan', 'Unit diterima', 'Pemeriksaan', 'Penawaran biaya', 'Penawaran disetujui', 'Penawaran ditolak',
+    'Dalam perbaikan', 'Selesai diperbaiki', 'Unit dikembalikan', 'Diserahkan', 'Dibatalkan'];
+  var SRV_LBL = {
+    'Diajukan': 'Menunggu unit dikirim', 'Unit diterima': 'Unit diterima', 'Pemeriksaan': 'Pemeriksaan',
+    'Penawaran biaya': 'Menunggu persetujuan biaya', 'Penawaran disetujui': 'Biaya disetujui', 'Penawaran ditolak': 'Biaya ditolak',
+    'Dalam perbaikan': 'Dalam perbaikan', 'Selesai diperbaiki': 'Siap diambil / dikirim', 'Unit dikembalikan': 'Unit dikembalikan',
+    'Diserahkan': 'Selesai', 'Dibatalkan': 'Dibatalkan',
+  };
+  var SRV_SELESAI = { 'Diserahkan': 1, 'Dibatalkan': 1, 'Unit dikembalikan': 1, 'Selesai': 1 };
+  function chipSrv(s) { return chip(s, SRV_LBL[s] || s); }
+  function waktuR(r) { return r && r.toDate ? r.toDate() : (r ? new Date(r) : null); }
+
+  // Tahapan progres perbaikan untuk pelanggan
+  function stepper(x) {
+    var s = x.status, tolak = s === 'Penawaran ditolak' || s === 'Unit dikembalikan';
+    var steps = [
+      ['Request diterima', 'Unit dikirim ke kantor STS Surabaya'],
+      ['Unit diterima', 'Unit sudah sampai di STS Surabaya'],
+      ['Pemeriksaan', 'Identifikasi kerusakan oleh teknisi'],
+      ['Penawaran biaya', s === 'Penawaran biaya' ? 'Menunggu persetujuan Anda' : tolak ? 'Biaya perbaikan ditolak' : 'Persetujuan biaya perbaikan'],
+    ].concat(tolak ? [['Unit dikembalikan', 'Unit dikembalikan tanpa perbaikan']] : [
+      ['Dalam perbaikan', 'Perbaikan sedang dikerjakan teknisi'],
+      ['Selesai diperbaiki', 'Pengujian selesai, unit siap diambil atau dikirim'],
+      ['Selesai', 'Unit sudah diserahkan'],
+    ]);
+    var pos = { 'Diajukan': 0, 'Unit diterima': 1, 'Pemeriksaan': 2, 'Penawaran biaya': 3, 'Penawaran disetujui': 4, 'Penawaran ditolak': 4, 'Dalam perbaikan': 4, 'Selesai diperbaiki': 5, 'Diserahkan': 7, 'Unit dikembalikan': 5,
+      'Diproses': 2, 'Menunggu unit': 0, 'Diperbaiki': 4, 'Selesai': 7 }[s];
+    if (pos == null) pos = 0;
+    var aktif = { 'Penawaran disetujui': 1, 'Penawaran ditolak': 1, 'Diajukan': 1, 'Unit diterima': 1, 'Pemeriksaan': 1, 'Penawaran biaya': 1, 'Dalam perbaikan': 1, 'Selesai diperbaiki': 1, 'Diproses': 1, 'Menunggu unit': 1, 'Diperbaiki': 1 }[s];
+    return '<ol class="step">' + steps.map(function (st, i) {
+      var c = i < pos || (i === pos && !aktif) ? 'done' : i === pos ? 'now' : '';
+      return '<li class="' + c + '"><b>' + esc(st[0]) + '</b><span>' + esc(st[1]) + '</span></li>';
+    }).join('') + '</ol>';
+  }
+  function petunjukKirim(x) {
+    return '<div class="note"><b>Silakan kirim unit ke kantor STS Surabaya</b><br>' + esc(ALAMAT) +
+      '<br><span class="small">Cantumkan nomor tiket <b>' + esc(x.no) + '</b> pada unit atau paket. Progres diperbarui setelah unit diterima.</span></div>';
+  }
+
   R.perbaikan = async function () {
     setTop('Request perbaikan', '#/'); loading();
     try {
       var st = await staf(), xs = st ? await B.semuaPerbaikan() : await B.perbaikanSaya();
-      var h = '<div class="hd"><h1>Request perbaikan</h1></div>' + (st ? '<p class="mut small">Mode staf: semua request dari pelanggan.</p>' : '') + '<p><a class="btn wide" href="#/perbaikan/baru">Buat request perbaikan</a></p>';
+      var h = '<div class="hd"><h1>Request perbaikan</h1></div>';
+      if (st) {
+        h += '<p class="mut small">Mode staf: semua request dari semua customer.</p>' +
+          '<label class="cari">Status<select id="fs"><option value="">Semua (' + xs.length + ')</option><option value="_aktif">Masih berjalan</option>' +
+          SRV.map(function (s) { var n = xs.filter(function (x) { return x.status === s; }).length; return n ? '<option value="' + esc(s) + '">' + esc(SRV_LBL[s]) + ' (' + n + ')</option>' : ''; }).join('') + '</select></label>';
+      } else h += '<p><a class="btn wide" href="#/perbaikan/baru">Buat request perbaikan</a></p>';
       if (!xs.length) h += '<p class="empty">Belum ada request perbaikan.</p>';
       xs.forEach(function (x) {
-        h += '<a class="card" href="#/perbaikan/' + encodeURIComponent(x.no) + '"><div class="hd"><h3>' + esc(x.tipe) + '</h3>' + chip(x.status) + '</div>' +
+        h += '<a class="card srv" data-st="' + esc(x.status) + '" href="#/perbaikan/' + encodeURIComponent(x.no) + '"><div class="hd"><h3>' + esc(x.tipe) + '</h3>' + chipSrv(x.status) + '</div>' +
           '<dl class="kv"><dt>No. tiket</dt><dd>' + esc(x.no) + '</dd><dt>Serial</dt><dd>' + esc(x.serial) + '</dd>' +
-          (st ? '<dt>Pelanggan</dt><dd>' + esc(x.perusahaan || x.nama || x.email) + '</dd>' : '') + '<dt>Diajukan</dt><dd>' + tgl(x.dibuat) + '</dd></dl></a>';
+          (st ? '<dt>Customer</dt><dd>' + esc(x.perusahaan || x.nama || x.email) + (x.customerId ? ' (' + esc(x.customerId) + ')' : '') + '</dd>' : '') +
+          '<dt>Diajukan</dt><dd>' + tgl(x.dibuat) + '</dd></dl></a>';
       });
       view.innerHTML = h;
+      var fs = $('#fs');
+      if (fs) fs.onchange = function () {
+        var v = fs.value;
+        $$('.card.srv').forEach(function (c) { var s = c.dataset.st; c.hidden = v === '_aktif' ? !!SRV_SELESAI[s] : v ? s !== v : false; });
+      };
     } catch (e) { gagal(e); }
   };
+
+  async function unitSaya() {
+    var units = [], cs = await B.customersSaya();
+    for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) {
+      (p.serials || (p.serial ? [p.serial] : [])).forEach(function (sn) { if (sn) units.push({ cid: cs[i].id, perusahaan: cs[i].nama || cs[i].id, tipe: p.tipe, serial: normId(sn), invoice: p.invoice, tanggal: p.tanggal }); });
+    });
+    return { cs: cs, units: units };
+  }
 
   R.perbaikanBaru = async function () {
     setTop('Request perbaikan baru', '#/perbaikan'); loading();
     try {
-      var st = await staf(), units = [], cs = await B.customersSaya();
-      for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) {
-        (p.serials || (p.serial ? [p.serial] : [])).forEach(function (sn) { if (sn) units.push({ cid: cs[i].id, perusahaan: cs[i].nama || cs[i].id, tipe: p.tipe, serial: normId(sn), invoice: p.invoice, tanggal: p.tanggal }); });
-      });
+      var st = await staf(), us = await unitSaya(), units = us.units, cs = us.cs;
       units.sort(function (a, b) { return a.tipe.localeCompare(b.tipe) || a.serial.localeCompare(b.serial); });
-      var dl = units.map(function (u) { return '<option value="' + esc(u.serial) + '">' + esc(u.tipe) + '</option>'; }).join('');
-      view.innerHTML = '<h1>Request perbaikan baru</h1><form id="f" novalidate>' +
-        '<label>Serial number' + (units.length ? ' <small>ketik untuk mencari unit dari riwayat pembelian</small>' : '') +
-        '<input name="serial" list="dlsn" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
-        '<datalist id="dlsn">' + dl + '</datalist><div id="hit" hidden></div>' +
-        '<label>Tipe unit<input name="tipe" maxlength="80" placeholder="Contoh: LSLV0008M100-1EOFNS" autocapitalize="characters" spellcheck="false"></label>' +
-        '<label>Keluhan <small>gejala, kode trip/error di layar, kondisi saat terjadi</small><textarea name="keluhan" maxlength="2000"></textarea></label>' +
-        '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request</button></form>';
-      var f = $('#f'), cidPilih = '', auto = false;
-      var urutCek = 0;
-      function tampil(u) {
-        var hit = $('#hit');
-        if (u) { f.tipe.value = u.tipe; cidPilih = u.cid; auto = true; hit.innerHTML = kartuBeli(u); hit.hidden = false; }
-        else { if (auto) { f.tipe.value = ''; auto = false; } cidPilih = ''; hit.hidden = true; }
+      var h = '<h1>Request perbaikan baru</h1>';
+      if (!st && !units.length) {
+        view.innerHTML = h + '<div class="note warn">Belum ada unit di riwayat pembelian akun ini. Hubungkan ID Customer di menu Riwayat pembelian, lalu kembali ke sini.</div>' +
+          '<p style="margin-top:12px"><a class="btn sec" href="#/riwayat">Buka Riwayat pembelian</a></p>';
+        return;
       }
-      f.serial.oninput = function () {
-        var sn = normId(f.serial.value), u = units.filter(function (x) { return x.serial === sn; })[0], no = ++urutCek;
-        if (u || !st || sn.length < 5) return tampil(u);
-        // staf: cari serial di semua data penjualan
-        clearTimeout(f.serial.t);
-        f.serial.t = setTimeout(async function () {
-          var r = null; try { r = await infoSerial(sn); } catch (e) {}
-          if (no === urutCek) tampil(r);
-        }, 400);
-      };
+      if (!st) {
+        h += '<form id="f" novalidate><label>Serial number<select name="serial"><option value="">Pilih serial number…</option>' +
+          units.map(function (u, i) { return '<option value="' + i + '">' + esc(u.serial) + '</option>'; }).join('') + '</select></label>' +
+          '<div id="hit" hidden></div>';
+      } else {
+        h += '<form id="f" novalidate><label>Serial number <small>staf: cari dari semua data penjualan</small><input name="serial" maxlength="60" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>' +
+          '<div id="hit" hidden></div><label>Tipe unit<input name="tipe" maxlength="80" autocapitalize="characters" spellcheck="false"></label>';
+      }
+      h += '<label>Keluhan <small>gejala, kode trip/error di layar, kondisi saat terjadi</small><textarea name="keluhan" maxlength="2000"></textarea></label>' +
+        '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim request</button></form>';
+      view.innerHTML = h;
+      var f = $('#f'), pilih = null, hit = $('#hit');
+      if (!st) {
+        f.serial.onchange = function () {
+          pilih = units[f.serial.value] || null;
+          hit.innerHTML = pilih ? kartuBeli(pilih) : ''; hit.hidden = !pilih;
+        };
+      } else {
+        var urutCek = 0;
+        f.serial.oninput = function () {
+          var sn = normId(f.serial.value), no = ++urutCek;
+          clearTimeout(f.serial.t);
+          if (sn.length < 5) { pilih = null; hit.hidden = true; return; }
+          f.serial.t = setTimeout(async function () {
+            var r = null; try { r = await infoSerial(sn); } catch (e) {}
+            if (no !== urutCek) return;
+            pilih = r; hit.innerHTML = r ? kartuBeli(r) : ''; hit.hidden = !r; if (r) f.tipe.value = r.tipe;
+          }, 400);
+        };
+      }
       f.onsubmit = async function (e) {
         e.preventDefault(); errBox(f);
-        var tipe = f.tipe.value.trim(), serial = normId(f.serial.value), kel = f.keluhan.value.trim();
-        if (!tipe || !serial) return errBox(f, 'Tipe unit dan serial number wajib diisi.');
+        var serial = st ? normId(f.serial.value) : (pilih && pilih.serial), tipe = st ? f.tipe.value.trim() : (pilih && pilih.tipe), kel = f.keluhan.value.trim();
+        if (!serial || !tipe) return errBox(f, st ? 'Serial number dan tipe unit wajib diisi.' : 'Pilih serial number unit.');
         if (!kel) return errBox(f, 'Keluhan wajib diisi.');
         busy(f, true);
         try {
           var p = await profil(), no = nomor('SRV');
-          await B.buatPerbaikan({ no: no, tipe: tipe, serial: serial, keluhan: kel, customerId: cidPilih || (cs[0] && cs[0].id) || '', nama: p.nama || '', perusahaan: p.perusahaan || '', hp: p.hp || '' });
+          await B.buatPerbaikan({ no: no, tipe: tipe, serial: serial, keluhan: kel, customerId: (pilih && pilih.cid) || (cs[0] && cs[0].id) || '',
+            nama: p.nama || '', perusahaan: (st && pilih && pilih.perusahaan) || p.perusahaan || '', hp: p.hp || '', riwayat: [{ status: 'Diajukan', waktu: new Date() }] });
           toast('Request perbaikan terkirim.'); location.replace('#/perbaikan/' + encodeURIComponent(no));
         } catch (er) { errBox(f, er.message); busy(f, false); }
       };
     } catch (e) { gagal(e); }
   };
 
+  // Kecilkan gambar (PNG/JPG) jadi JPEG agar muat di Firestore (< ~900 KB)
+  function kecilkanGambar(file) {
+    return new Promise(function (res, rej) {
+      var rd = new FileReader();
+      rd.onerror = function () { rej(new Error('Gambar tidak bisa dibaca.')); };
+      rd.onload = function () {
+        var im = new Image();
+        im.onerror = function () { rej(new Error('File bukan gambar PNG/JPG.')); };
+        im.onload = function () {
+          var maks = 1600, sk = Math.min(1, maks / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+          cv.width = Math.round(im.width * sk); cv.height = Math.round(im.height * sk);
+          var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0, cv.width, cv.height);
+          var q = 0.85, out = cv.toDataURL('image/jpeg', q);
+          while (out.length > 900000 && q > 0.4) { q -= 0.1; out = cv.toDataURL('image/jpeg', q); }
+          if (out.length > 900000) return rej(new Error('Gambar terlalu besar.'));
+          res(out);
+        };
+        im.src = rd.result;
+      };
+      rd.readAsDataURL(file);
+    });
+  }
+
   R.perbaikanDetail = async function (no) {
     setTop(no, '#/perbaikan'); loading();
     try {
       var st = await staf(), x = (st ? await B.semuaPerbaikan() : await B.perbaikanSaya()).filter(function (r) { return r.no === no; })[0];
       if (!x) { view.innerHTML = '<p class="empty">Data tidak ditemukan.</p>'; return; }
-      var beli = null;
-      try {
-        if (st) beli = await infoSerial(x.serial);
-        else {
-          var cs = await B.customersSaya(), us = [];
-          for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) { (p.serials || []).forEach(function (sn) { us.push({ cid: cs[i].id, perusahaan: cs[i].nama || cs[i].id, tipe: p.tipe, serial: normId(sn), invoice: p.invoice, tanggal: p.tanggal }); }); });
-          beli = await infoSerial(x.serial, us);
-        }
-      } catch (e) { beli = null; }
-      var h = '<div class="hd"><h1>' + esc(x.tipe) + '</h1>' + chip(x.status) + '</div>' +
+      var beli = null, gambar = null;
+      try { beli = st ? await infoSerial(x.serial) : await infoSerial(x.serial, (await unitSaya()).units); } catch (e) { beli = null; }
+      var adaBiaya = typeof x.biaya === 'number' || x.adaGambar;
+      if (adaBiaya) { try { gambar = await B.lampiran(x.no); } catch (e) { gambar = null; } }
+      var h = '<div class="hd"><h1>' + esc(x.tipe) + '</h1>' + chipSrv(x.status) + '</div>' +
         '<div class="card"><dl class="kv"><dt>No. tiket</dt><dd>' + esc(x.no) + '</dd><dt>Serial</dt><dd>' + esc(x.serial) + '</dd>' +
-        '<dt>Diajukan</dt><dd>' + tglJam(x.dibuat) + '</dd><dt>Diperbarui</dt><dd>' + tglJam(x.diubah) + '</dd></dl></div>' +
-        (beli ? kartuBeli(beli) : '') + (st ? kartuPelanggan(x) : '') +
-        '<h2>Keluhan</h2><div class="card syarat">' + esc(x.keluhan) + '</div>';
+        '<dt>Diajukan</dt><dd>' + tglJam(x.dibuat) + '</dd><dt>Diperbarui</dt><dd>' + tglJam(x.diubah) + '</dd></dl></div>';
+      if (x.status === 'Diajukan' || x.status === 'Menunggu unit') h += petunjukKirim(x);
+      if (x.status !== 'Dibatalkan') h += '<h2>Progres</h2>' + stepper(x);
+      if (adaBiaya) {
+        h += '<h2>Penawaran biaya perbaikan</h2><div class="card">' +
+          (typeof x.biaya === 'number' ? '<dl class="kv"><dt>Biaya</dt><dd><b>' + rupiah(x.biaya) + '</b></dd></dl>' : '') +
+          (x.ketBiaya ? '<p class="syarat" style="margin:8px 0 0">' + esc(x.ketBiaya) + '</p>' : '') +
+          (gambar ? '<a href="#" id="zoom"><img class="lamp" src="' + gambar + '" alt="Lampiran penawaran biaya"></a><p class="mut small" style="margin:4px 0 0">Ketuk gambar untuk memperbesar.</p>' : '') + '</div>';
+        if (x.status === 'Penawaran biaya' && x.uid === USER.uid)
+          h += '<div class="row" style="margin-top:4px"><button class="btn red" id="tolak" type="button">Tolak</button><button class="btn" id="setuju" type="button">Setujui</button></div>';
+        if (x.status === 'Penawaran disetujui') h += '<div class="note">Biaya disetujui. Perbaikan segera dikerjakan teknisi STS Surabaya.</div>';
+        if (x.status === 'Penawaran ditolak') h += '<div class="note warn">Biaya ditolak. STS Surabaya akan menghubungi Anda untuk pengembalian unit.</div>';
+      }
+      if (beli) h += kartuBeli(beli);
+      if (st) h += kartuPelanggan(x);
+      h += '<h2>Keluhan</h2><div class="card syarat">' + esc(x.keluhan) + '</div>';
       if (x.catatan) h += '<h2>Catatan STS Surabaya</h2><div class="note syarat">' + esc(x.catatan) + '</div>';
       if (x.riwayat && x.riwayat.length) {
-        h += '<h2>Riwayat status</h2><ul class="tl">' + x.riwayat.map(function (r) {
-          var w = r.waktu && r.waktu.toDate ? r.waktu.toDate() : (r.waktu ? new Date(r.waktu) : null);
-          return '<li><b>' + esc(r.status) + '</b> <span class="mut">' + tglJam(w) + '</span>' + (r.catatan ? '<br>' + esc(r.catatan) : '') + '</li>';
+        h += '<h2>Riwayat status</h2><ul class="tl">' + x.riwayat.slice().reverse().map(function (r) {
+          return '<li><b>' + esc(SRV_LBL[r.status] || r.status) + '</b> <span class="mut">' + tglJam(waktuR(r.waktu)) + '</span>' + (r.catatan ? '<br>' + esc(r.catatan) : '') + '</li>';
         }).join('') + '</ul>';
       }
+      if (st) {
+        h += '<h2>Perbarui progres <span class="mut small">(staf)</span></h2><form id="fu" class="card" novalidate>' +
+          '<label>Status<select name="status">' + SRV.map(function (s) { return '<option value="' + esc(s) + '"' + (s === x.status ? ' selected' : '') + '>' + esc(s + ' – ' + SRV_LBL[s]) + '</option>'; }).join('') + '</select></label>' +
+          '<div id="fb"><label>Biaya perbaikan (Rp)<input name="biaya" type="number" inputmode="numeric" min="0" value="' + (typeof x.biaya === 'number' ? x.biaya : '') + '"></label>' +
+          '<label>Keterangan biaya <small>pekerjaan, sparepart, garansi</small><textarea name="ketBiaya" maxlength="2000">' + esc(x.ketBiaya || '') + '</textarea></label>' +
+          '<label>Gambar penawaran <small>PNG/JPG, otomatis dikecilkan' + (gambar ? '; kosongkan bila tidak diganti' : '') + '</small><input name="gambar" type="file" accept="image/png,image/jpeg,image/webp"></label></div>' +
+          '<label>Catatan untuk pelanggan <small>tampil di riwayat status</small><textarea name="catatan" maxlength="1000"></textarea></label>' +
+          '<p class="err" hidden></p><button class="btn" type="submit">Simpan progres</button></form>';
+      }
       view.innerHTML = h;
+      var z = $('#zoom');
+      if (z) z.onclick = function (e) { e.preventDefault(); var o = document.createElement('div'); o.className = 'zoom'; o.innerHTML = '<img src="' + gambar + '" alt="">'; o.onclick = function () { o.remove(); }; document.body.appendChild(o); };
+      async function jawab(s) {
+        var ok = await tanya(s === 'Penawaran disetujui' ? 'Setujui biaya perbaikan ' + (typeof x.biaya === 'number' ? rupiah(x.biaya) : '') + ' untuk ' + x.no + '?' : 'Tolak biaya perbaikan ' + x.no + '?\nUnit akan dikembalikan tanpa perbaikan.', s === 'Penawaran disetujui' ? 'Setujui' : 'Tolak');
+        if (!ok) return;
+        try { await B.jawabPerbaikan(x.no, s, (x.riwayat || []).concat([{ status: s, waktu: new Date() }])); toast(s === 'Penawaran disetujui' ? 'Biaya disetujui.' : 'Biaya ditolak.'); R.perbaikanDetail(no); }
+        catch (er) { toast(er.message); }
+      }
+      if ($('#setuju')) { $('#setuju').onclick = function () { jawab('Penawaran disetujui'); }; $('#tolak').onclick = function () { jawab('Penawaran ditolak'); }; }
+      var fu = $('#fu');
+      if (fu) {
+        var fb = $('#fb');
+        var cekB = function () { fb.hidden = fu.status.value !== 'Penawaran biaya' && !adaBiaya; };
+        fu.status.onchange = cekB; cekB();
+        fu.onsubmit = async function (e) {
+          e.preventDefault(); errBox(fu);
+          var s = fu.status.value, cat = fu.catatan.value.trim(), patch = { status: s }, bi = fu.biaya.value.trim(), file = fu.gambar.files[0];
+          if (s === 'Penawaran biaya' && !bi && !file && !gambar) return errBox(fu, 'Isi biaya perbaikan atau lampirkan gambar penawaran.');
+          if (bi) patch.biaya = Number(bi);
+          patch.ketBiaya = fu.ketBiaya.value.trim();
+          if (cat) patch.catatan = cat;
+          if (s === x.status && !cat && !file && patch.biaya === x.biaya && patch.ketBiaya === (x.ketBiaya || '')) return errBox(fu, 'Tidak ada perubahan.');
+          busy(fu, true);
+          try {
+            if (file) { await B.simpanLampiran(x.no, await kecilkanGambar(file)); patch.adaGambar = true; }
+            var r = { status: s, waktu: new Date(), oleh: USER.email }; if (cat) r.catatan = cat;
+            await B.updatePerbaikan(x.no, patch, (x.riwayat || []).concat([r]));
+            toast('Progres disimpan.'); R.perbaikanDetail(no);
+          } catch (er) { errBox(fu, er.message); busy(fu, false); }
+        };
+      }
     } catch (e) { gagal(e); }
   };
 
@@ -587,6 +753,25 @@
     } catch (e) { gagal(e); }
   };
 
+  // ----- Tentang -----
+  R.tentang = async function () {
+    setTop('Tentang', '#/');
+    var versi = 'Versi web';
+    try {
+      var A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+      if (A && A.getInfo) { var i = await A.getInfo(); versi = 'Versi ' + i.version + ' (build ' + i.build + ')'; }
+    } catch (e) {}
+    var peta = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent('Jl. Dukuh Kupang XX No. 52 Surabaya 60225');
+    view.innerHTML = '<div class="about"><img src="img/sts_surabaya.svg" alt="STS Surabaya" class="alogo" onerror="this.remove()">' +
+      '<h1>STS Surabaya</h1><p class="sub">Authorized Distributor LS Electric Indonesia</p></div>' +
+      '<div class="card"><h3>Lini produk</h3><ul class="prod"><li>Inverter (AC Drive)</li><li>PLC</li><li>AC Servo System</li><li>Soft Starter</li></ul></div>' +
+      '<div class="card"><h3>Alamat kantor</h3><p style="margin:4px 0 0">' + esc(ALAMAT) + '</p>' +
+      '<a class="btn sec sm" href="' + peta + '" target="_blank" rel="noopener">Lihat di peta</a></div>' +
+      '<div class="card"><h3>Aplikasi STS Surabaya</h3><p class="small" style="margin:4px 0 6px">Simulator keypad inverter, riwayat pembelian, request perbaikan, permintaan penawaran, katalog dan user manual, serta informasi event.</p>' +
+      '<dl class="kv"><dt>Versi aplikasi</dt><dd id="ver">' + esc(versi) + '</dd></dl></div>' +
+      '<p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.<br>LS Electric adalah merek dagang milik LS Electric Co., Ltd.</p>';
+  };
+
   // ----- Akun -----
   R.akun = async function () {
     setTop('Akun', '#/'); loading();
@@ -648,6 +833,7 @@
       case 'akun': return R.akun();
       case 'katalog': return R.katalog();
       case 'event': return R.event();
+      case 'tentang': return R.tentang();
       default: return R.home();
     }
   }

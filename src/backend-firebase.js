@@ -165,6 +165,10 @@ window.STS = {
     const q = query(collection(db, 'penawaran'), where('uid', '==', auth.currentUser.uid));
     return (await getDocs(q)).docs.map(plain).sort(byNewest);
   }),
+  // Pelanggan: setujui / tolak penawaran biaya perbaikan
+  jawabPerbaikan: (no, status, riwayat) => run(() => updateDoc(doc(db, 'perbaikan', no), {
+    status, riwayat, diubah: serverTimestamp(), dijawab: serverTimestamp(),
+  })),
   jawabPenawaran: (id, status) => run(() => updateDoc(doc(db, 'penawaran', id), {
     status, diubah: serverTimestamp(), dijawab: serverTimestamp(),
   })),
@@ -196,6 +200,23 @@ window.STS = {
     const hasil = {};
     for (const snap of await Promise.all(qs.map((q) => getDocs(q)))) snap.docs.forEach((d) => { hasil[d.id] = plain(d); });
     return Object.values(hasil);
+  }),
+  ringkasanCustomer: () => run(async () => {
+    const s = await getDoc(doc(db, 'ringkasan', 'customer'));
+    return s.exists() && Array.isArray(s.data().daftar) ? s.data().daftar : null;
+  }),
+  penjualanCustomer: (cid) => run(async () =>
+    (await getDocs(query(collection(db, 'hargaJual'), where('customerId', '==', cid)))).docs.map(plain)),
+  // Staf: ubah status/catatan/biaya perbaikan + tambah 1 riwayat
+  updatePerbaikan: (no, patch, riwayat) => run(() => updateDoc(doc(db, 'perbaikan', no), {
+    ...patch, riwayat, diubah: serverTimestamp(),
+  })),
+  simpanLampiran: (no, dataUrl) => run(() => setDoc(doc(db, 'perbaikan', no, 'lampiran', 'penawaran'), {
+    data: dataUrl, dibuat: serverTimestamp(), oleh: auth.currentUser.email,
+  })),
+  lampiran: (no) => run(async () => {
+    const s = await getDoc(doc(db, 'perbaikan', no, 'lampiran', 'penawaran'));
+    return s.exists() ? s.data().data : null;
   }),
   semuaPerbaikan: () => run(async () => (await getDocs(collection(db, 'perbaikan'))).docs.map(plain).sort(byNewest)),
   semuaPenawaran: () => run(async () => (await getDocs(collection(db, 'penawaran'))).docs.map(plain).sort(byNewest)),

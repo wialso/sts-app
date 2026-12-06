@@ -185,6 +185,25 @@ function cekData() {
   Logger.log('Sheet unit: "' + u.sheet + '". Unit (STATUS_UNIT Yes): ' + u.tipe.length + ', dilewati: ' + JSON.stringify(u.lewat) + ', contoh: ' + u.tipe.slice(0, 5).join(' | '));
 }
 
+// ---------------------------------------------------------------- ringkasan customer untuk staf
+/** Satu dokumen ringkasan/customer: daftar semua customer (ID, nama, jumlah baris, tanggal terakhir). 1 kali baca di aplikasi staf. */
+function sinkronRingkasan_(d) {
+  var per = {};
+  Object.keys(d.jual).forEach(function (id) {
+    var j = d.jual[id], c = per[j.cid] || (per[j.cid] = { id: j.cid, nama: d.cust[j.cid] || '', n: 0, akhir: '' });
+    c.n++;
+    if (j.data.tanggal > c.akhir) c.akhir = j.data.tanggal;
+  });
+  var daftar = Object.keys(per).map(function (k) { return per[k]; })
+    .sort(function (a, b) { return b.akhir.localeCompare(a.akhir) || a.id.localeCompare(b.id); });
+  var p = PropertiesService.getScriptProperties(), h = hash_(daftar);
+  if (p.getProperty('ringkasan_hash') === h) return;
+  var nilai = { arrayValue: { values: daftar.map(function (c) { return { mapValue: { fields: fields_(c) } }; }) } };
+  commit_([{ update: { name: DOCROOT + '/ringkasan/customer', fields: { daftar: nilai, jumlah: nilai_(daftar.length), diubah: nilai_(new Date().toISOString()) } } }]);
+  p.setProperty('ringkasan_hash', h);
+  Logger.log('Ringkasan customer dikirim: ' + daftar.length + ' customer.');
+}
+
 // ---------------------------------------------------------------- daftar unit (sheet UNIT LS)
 function bacaUnit_() {
   // Cari sheet bernama UNIT LS; bila tidak ada, sheet mana pun yang baris 1-nya berisi TYPE_UNIT dan STATUS_UNIT
@@ -275,6 +294,7 @@ function sinkronSekarang() {
     if (writes.length > 18000) throw new Error('Terlalu banyak perubahan (' + writes.length + ') untuk kuota harian. Hubungi pengembang.');
     commit_(writes);
     simpanStatus_(baru);
+    try { sinkronRingkasan_(d); } catch (e) { Logger.log('Ringkasan customer dilewati: ' + e.message); }
     try { sinkronProduk(); } catch (e) { Logger.log('Daftar unit dilewati: ' + e.message); }
     Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + ', salinan staf: ' + n.staf + '. Dilewati: ' + JSON.stringify(d.lewat));
   } finally {

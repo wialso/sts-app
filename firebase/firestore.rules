@@ -97,8 +97,22 @@ service cloud.firestore {
         && str(request.resource.data.serial, 60)
         && str(request.resource.data.keluhan, 2000);
       allow read: if isRepair() || (signedIn() && resource.data.uid == me());
-      allow update: if isRepair();
+      // Staf mengubah progres. Pelanggan hanya menjawab penawaran biaya (setujui / tolak) dan menambah 1 riwayat.
+      allow update: if isRepair()
+        || (signedIn() && resource.data.uid == me()
+            && resource.data.status == 'Penawaran biaya'
+            && request.resource.data.status in ['Penawaran disetujui', 'Penawaran ditolak']
+            && changed().hasOnly(['status', 'diubah', 'dijawab', 'riwayat'])
+            && request.resource.data.riwayat is list
+            && request.resource.data.riwayat.size() == resource.data.get('riwayat', []).size() + 1);
       allow delete: if isOwner();
+
+      // Lampiran gambar penawaran biaya perbaikan (data URL JPEG/PNG, < 1 MB). Ditulis staf.
+      match /lampiran/{lid} {
+        allow read: if isRepair()
+          || (signedIn() && get(/databases/$(database)/documents/perbaikan/$(no)).data.uid == me());
+        allow write: if isRepair();
+      }
     }
 
     // Permintaan penawaran harga. ID dokumen = <uid>_<slot>, slot 1..10: maksimal 10 tersimpan per akun.
@@ -131,6 +145,12 @@ service cloud.firestore {
     // Daftar tipe produk untuk pencarian di penawaran (dokumen produk/daftar, field tipe[])
     match /produk/{id} {
       allow read: if signedIn();
+      allow write: if isOwner();
+    }
+
+    // Ringkasan semua customer untuk staf (ditulis Apps Script)
+    match /ringkasan/{id} {
+      allow read: if isStaff();
       allow write: if isOwner();
     }
 

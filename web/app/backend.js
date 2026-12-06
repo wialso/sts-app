@@ -1,7 +1,7 @@
 // Backend UJI LOKAL (tanpa Firebase). Data disimpan di localStorage browser ini saja.
 // Saat build aplikasi, file ini diganti backend Firebase (src/backend-firebase.js).
 (function () {
-  var KEY = 'sts-mock-v3';
+  var KEY = 'sts-mock-v4';
   var mem = null;
   function seed() {
     var t = Date.now();
@@ -137,6 +137,31 @@
       });
       return wait(out);
     },
+    ringkasanCustomer: function () {
+      var d = load(), out = [];
+      Object.keys(d.penjualan).forEach(function (cid) {
+        var ps = d.penjualan[cid], akhir = '';
+        ps.forEach(function (p) { if (p.tanggal > akhir) akhir = p.tanggal; });
+        out.push({ id: cid, nama: (d.customers[cid] || {}).nama || '', n: ps.length, akhir: akhir });
+      });
+      return wait(out.sort(function (a, b) { return b.akhir.localeCompare(a.akhir); }));
+    },
+    penjualanCustomer: function (cid) {
+      var d = load(), nama = (d.customers[cid] || {}).nama || '';
+      return wait((d.penjualan[cid] || []).map(function (p) { return Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }); }));
+    },
+    updatePerbaikan: function (no, patch, riwayat) {
+      var d = load();
+      d.perbaikan.forEach(function (x) { if (x.no === no) { Object.assign(x, patch); x.riwayat = riwayat; x.diubah = Date.now(); } });
+      save(); return wait();
+    },
+    jawabPerbaikan: function (no, status, riwayat) {
+      var d = load();
+      d.perbaikan.forEach(function (x) { if (x.no === no && x.status === 'Penawaran biaya') { x.status = status; x.riwayat = riwayat; x.diubah = x.dijawab = Date.now(); } });
+      save(); return wait();
+    },
+    simpanLampiran: function (no, data) { var d = load(); d.lampiran = d.lampiran || {}; d.lampiran[no] = data; save(); return wait(); },
+    lampiran: function (no) { var d = load(); return wait((d.lampiran || {})[no] || null); },
     semuaPerbaikan: function () { return wait(load().perbaikan.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
     semuaPenawaran: function () { return wait(load().penawaran.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
     // khusus uji: jadikan akun yang sedang masuk sebagai staf (null = kembali pelanggan)
@@ -162,8 +187,8 @@
       var d = load();
       d.perbaikan.forEach(function (x) {
         if (x.no !== no) return;
-        x.status = 'Diproses'; x.catatan = 'Unit sudah diterima, sedang dicek teknisi.';
-        x.riwayat = [{ status: 'Diajukan', waktu: x.dibuat }, { status: 'Diproses', waktu: Date.now(), catatan: 'Unit sudah diterima.' }];
+        x.status = 'Penawaran biaya'; x.biaya = 1850000; x.ketBiaya = 'Ganti IGBT dan kapasitor DC link. Garansi perbaikan 3 bulan.';
+        x.riwayat = [{ status: 'Diajukan', waktu: x.dibuat }, { status: 'Unit diterima', waktu: Date.now() }, { status: 'Pemeriksaan', waktu: Date.now() }, { status: 'Penawaran biaya', waktu: Date.now() }];
       });
       save();
     },
