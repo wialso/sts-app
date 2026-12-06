@@ -182,6 +182,9 @@
       '<label>Email<input name="email" type="email" autocomplete="email" inputmode="email" required></label>' +
       '<label>Password <small>minimal 6 karakter</small><input name="pass" type="password" autocomplete="new-password" required></label>' +
       '<label>Ulangi password<input name="pass2" type="password" autocomplete="new-password" required></label>' +
+      '<label>ID Customer <small>isi ID Customer Anda (boleh dikosongkan bila belum punya)</small><input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T10111"></label>' +
+      '<div class="note small">ID Customer digunakan untuk melihat riwayat pembelian, pengajuan perbaikan unit/masa garansi, dan progres perbaikan. ' +
+      'Untuk mendapatkan ID Customer, silakan hubungi sales STS Surabaya.</div>' +
       '<p class="small mut">Data ini dipakai STS Surabaya untuk riwayat pembelian, perbaikan, dan penawaran Anda.</p>' +
       '<p class="err" hidden></p><button class="btn wide" type="submit">Daftar</button></form>' +
       '<div class="links"><a href="#/masuk">Sudah punya akun? Masuk</a></div>';
@@ -190,9 +193,11 @@
       e.preventDefault(); errBox(f);
       if (!f.nama.value.trim()) return errBox(f, 'Nama wajib diisi.');
       if (f.pass.value !== f.pass2.value) return errBox(f, 'Password dan ulangi password tidak sama.');
+      var cid = normId(f.cid.value);
+      if (cid && !/^[A-Z0-9._-]{3,40}$/.test(cid)) return errBox(f, 'ID Customer hanya berisi huruf dan angka.');
       busy(f, true);
       try {
-        PROFIL = { nama: f.nama.value.trim(), perusahaan: f.perusahaan.value.trim(), hp: f.hp.value.trim() };
+        PROFIL = { nama: f.nama.value.trim(), perusahaan: f.perusahaan.value.trim(), hp: f.hp.value.trim(), idCustomer: cid };
         await B.daftar(f.email.value.trim(), f.pass.value, PROFIL);
         go(next || '#/');
       } catch (er) { errBox(f, er.message); busy(f, false); }
@@ -215,6 +220,7 @@
   R.verifikasi = function () {
     setTop('Verifikasi email', '#/');
     view.innerHTML = '<h1>Verifikasi email</h1><p>Link verifikasi sudah dikirim ke <b>' + esc(USER.email) + '</b>. Buka email tersebut dan tekan link-nya, lalu kembali ke sini.</p>' +
+      '<p class="mut small">ID Customer yang diisi saat daftar akan terhubung otomatis setelah email terverifikasi.</p>' +
       '<p class="mut small">Tidak menemukan email? Periksa folder spam.</p>' +
       '<p class="err" id="ve" hidden></p><div class="row" style="flex-direction:column">' +
       '<button class="btn" id="cek" type="button">Saya sudah verifikasi</button>' +
@@ -223,7 +229,7 @@
     var ve = $('#ve');
     $('#cek').onclick = async function () {
       ve.hidden = true;
-      try { USER = await B.muatUlang(); if (USER.emailVerified) { toast('Email terverifikasi.'); route(); } else { ve.textContent = 'Email belum terverifikasi. Tekan link di email terlebih dahulu.'; ve.hidden = false; } }
+      try { USER = await B.muatUlang(); if (USER.emailVerified) { toast('Email terverifikasi.'); await hubungkanIdAwal(true); route(); } else { ve.textContent = 'Email belum terverifikasi. Tekan link di email terlebih dahulu.'; ve.hidden = false; } }
       catch (er) { ve.textContent = er.message; ve.hidden = false; }
     };
     $('#ulang').onclick = async function () {
@@ -232,10 +238,38 @@
     $('#out').onclick = function () { B.keluar(); go('#/'); };
   };
 
+  // Hubungkan ID Customer yang diisi saat daftar (sekali, setelah email terverifikasi)
+  var ID_AWAL_CEK = false, ID_AWAL_P = null;
+  function hubungkanIdAwal(beriTahu) {
+    if (!USER || !USER.emailVerified) return Promise.resolve();
+    if (ID_AWAL_CEK && ID_AWAL_P) return ID_AWAL_P;
+    ID_AWAL_CEK = true;
+    ID_AWAL_P = hubungkanIdAwal_(beriTahu);
+    return ID_AWAL_P;
+  }
+  async function hubungkanIdAwal_(beriTahu) {
+    var kunci = 'sts-idawal-' + USER.uid;
+    try {
+      if (localStorage.getItem(kunci)) return;
+      var p = await profil(), cid = normId(p.idCustomer);
+      if (!cid) return;
+      var cs = await B.customersSaya();
+      if (!cs.some(function (c) { return c.id === cid; })) {
+        var r = await B.klaimCustomer(cid, p);
+        if (beriTahu !== false) toast(r === 'terhubung' ? 'ID Customer ' + cid + ' terhubung.' : 'ID Customer ' + cid + ' sudah dipakai akun lain. Permintaan akses dikirim ke STS Surabaya.');
+      }
+      localStorage.setItem(kunci, '1');
+    } catch (e) {
+      if (e && e.code === 'sts/id-tidak-ada') { try { localStorage.setItem(kunci, '1'); } catch (e2) {} toast('ID Customer dari pendaftaran tidak ditemukan. Periksa di menu Riwayat pembelian.'); }
+      else ID_AWAL_CEK = false;
+    }
+  }
+
   // ----- Riwayat pembelian -----
   R.riwayat = async function () {
     setTop('Riwayat pembelian', '#/'); loading();
     try {
+      await hubungkanIdAwal();
       if (await staf()) return await R.riwayatStaf();
       var cs = await B.customersSaya(), ak = await B.permintaanAkses();
       var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
@@ -274,7 +308,7 @@
         });
       }
       h += '<h2>' + (cs.length ? 'Tambah ID Customer lain' : 'Hubungkan ID Customer') + '</h2>' +
-        (cs.length ? '' : '<p class="mut">Masukkan ID Customer yang diberikan STS Surabaya untuk menampilkan riwayat pembelian Anda.</p>') +
+        (cs.length ? '' : '<p class="mut">Masukkan ID Customer yang diberikan STS Surabaya untuk menampilkan riwayat pembelian Anda. Belum punya ID Customer? Silakan hubungi sales STS Surabaya.</p>') +
         '<form id="f" novalidate><label>ID Customer<input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T10111"></label>' +
         '<p class="err" hidden></p><button class="btn" type="submit">Hubungkan</button></form>';
       view.innerHTML = h;
@@ -1066,6 +1100,7 @@
       if (!USER.emailVerified && p0 !== 'akun') return R.verifikasi();
     }
     if ((p0 === 'masuk' || p0 === 'daftar') && USER) return go(next || '#/');
+    if (USER && USER.emailVerified && !ID_AWAL_CEK) hubungkanIdAwal();
     switch (p0) {
       case 'masuk': return R.masuk(next);
       case 'daftar': return R.daftar(next);
@@ -1087,7 +1122,7 @@
   B.onAuth(function (u) {
     var was = USER && USER.uid;
     USER = u;
-    if ((was || null) !== (u ? u.uid : null)) STAF = undefined;
+    if ((was || null) !== (u ? u.uid : null)) { STAF = undefined; ID_AWAL_CEK = false; }
     if (!u || (was && was !== u.uid)) PROFIL = null;
     var first = !READY; READY = true;
     if (first || !u || (was !== (u && u.uid))) route();

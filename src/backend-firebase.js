@@ -85,7 +85,7 @@ window.STS = {
     const c = await createUserWithEmailAndPassword(auth, email, pass);
     await setDoc(doc(db, 'users', c.user.uid), {
       email, nama: profil.nama || '', perusahaan: profil.perusahaan || '', hp: profil.hp || '',
-      dibuat: serverTimestamp(),
+      idCustomer: profil.idCustomer || '', dibuat: serverTimestamp(),
     });
     await sendEmailVerification(c.user);
     return userInfo(c.user);
