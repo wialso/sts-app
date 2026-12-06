@@ -114,3 +114,6 @@ Fungsi: `cekData`, `sinkronKunjungan`, `pasangJadwal` (tiap jam), `hapusJadwal`,
   dalam ID Customer yang sama; status request kunjungan dan keputusan ID customer -> akun pembuat; permintaan penawaran baru -> sales dengan kode marketing customer
   + pemilik (tanpa ID Customer: semua staf); penawaran diterima/ditolak -> sales pengirim harga + sales kode + pemilik;
   request kunjungan baru -> semua staf; permintaan ID customer -> pemilik.
+- Data baru dari sheet (ikut sinkron tiap 1 jam): penjualan baru PJ LS -> akun dalam ID Customer per invoice + ringkasan ke
+  semua staf; kunjungan baru WO DETAIL -> akun dalam ID Customer per kunjungan + ringkasan ke semua staf. Sinkron pertama atau
+  sinkron ulang (lebih dari 300/200 baris baru) tidak mengirim notifikasi.

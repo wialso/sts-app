@@ -13,6 +13,7 @@
  * JOB DESCRIPTION DETAIL, SALES, SJR REFERENCE, CP, PHONE, TYPE, ALAMAT, db_time, user_time.
  *
  * Fungsi: cekData (uji baca), sinkronKunjungan, pasangJadwal (tiap 1 jam), hapusJadwal, resetStatus.
+ * Kunjungan baru dikirim sebagai notifikasi HP ke akun dalam ID Customer dan ringkasan ke semua staf.
  */
 
 var PROJECT_ID = 'sts-app-695b6';
@@ -147,11 +148,12 @@ function sinkronKunjungan() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) { Logger.log('Sinkron lain sedang berjalan.'); return; }
   try {
-    var d = bacaSheet_(), st = muatStatus_(), baru = {}, writes = [], n = { tulis: 0, hapus: 0 };
+    var d = bacaSheet_(), st = muatStatus_(), baru = {}, writes = [], n = { tulis: 0, hapus: 0 }, kjgBaru = [], adaStatus = Object.keys(st).length > 0;
     Object.keys(d.data).forEach(function (id) {
       var x = d.data[id], h = hash_(x) + '|' + x.customerId, lama = st[id];
       baru[id] = h;
       if (lama === h) return;
+      if (adaStatus && !lama) kjgBaru.push(x);
       if (lama && lama.split('|')[1] !== x.customerId) writes.push({ delete: DOCROOT + '/customers/' + lama.split('|')[1] + '/kunjungan/' + id });
       writes.push({ update: { name: DOCROOT + '/customers/' + x.customerId + '/kunjungan/' + id, fields: fields_(x) } });
       writes.push({ update: { name: DOCROOT + '/kunjunganSemua/' + id, fields: fields_(x) } });
@@ -166,6 +168,7 @@ function sinkronKunjungan() {
     if (writes.length > 18000) throw new Error('Terlalu banyak perubahan (' + writes.length + ') untuk kuota harian.');
     commit_(writes);
     simpanStatus_(baru);
+    try { notifKunjunganBaru_(kjgBaru); } catch (e) { Logger.log('Notifikasi kunjungan dilewati: ' + e.message); }
     ringkasan_(d.data);
     Logger.log('Selesai. Kunjungan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + '. Dilewati: ' + JSON.stringify(d.lewat));
   } finally {
@@ -196,4 +199,119 @@ function pasangJadwal() {
 }
 function hapusJadwal() {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronKunjungan') ScriptApp.deleteTrigger(t); });
+}
+
+// ---------------------------------------------------------------- notifikasi HP (salinan fungsi dari SinkronPenjualan.gs)
+function dariNilai_(v) {
+  if (!v) return null;
+  if ('stringValue' in v) return v.stringValue;
+  if ('integerValue' in v) return Number(v.integerValue);
+  if ('doubleValue' in v) return v.doubleValue;
+  if ('booleanValue' in v) return v.booleanValue;
+  if ('timestampValue' in v) return v.timestampValue;
+  if ('arrayValue' in v) return (v.arrayValue.values || []).map(dariNilai_);
+  if ('mapValue' in v) { var o = {}, f = v.mapValue.fields || {}; Object.keys(f).forEach(function (k) { o[k] = dariNilai_(f[k]); }); return o; }
+  return null;
+}
+function bacaDok_(path) {
+  var res = UrlFetchApp.fetch(BASE + '/' + path, { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': PROJECT_ID }, muteHttpExceptions: true });
+  if (res.getResponseCode() === 404) return null;
+  if (res.getResponseCode() >= 300) throw new Error('Firestore ' + res.getResponseCode() + ': ' + res.getContentText().slice(0, 300));
+  var f = JSON.parse(res.getContentText()).fields || {}, o = {};
+  Object.keys(f).forEach(function (k) { o[k] = dariNilai_(f[k]); });
+  return o;
+}
+function daftarStaf_() {
+  var res = minta_('post', BASE + ':runQuery', { structuredQuery: { from: [{ collectionId: 'staff' }], limit: 200 } });
+  return (Array.isArray(res) ? res : []).filter(function (r) { return r.document; }).map(function (r) {
+    var f = r.document.fields || {};
+    return { uid: r.document.name.split('/').pop(), role: dariNilai_(f.role), kode: dariNilai_(f.kode) || [], email: dariNilai_(f.email) || '' };
+  });
+}
+function kodeCustomer_(cid, cache) {
+  if (!cache.kode) {
+    cache.kode = {};
+    var ks = (bacaDok_('ringkasan/kode') || {}).daftar || [];
+    ks.forEach(function (k) {
+      ((bacaDok_('ringkasan/customer_' + k.kode) || {}).daftar || []).forEach(function (c) { (cache.kode[c.id] = cache.kode[c.id] || []).push(k.kode); });
+    });
+  }
+  return cache.kode[cid] || [];
+}
+function penerimaStaf_(jenis, x, cache) {
+  var st = cache.staf || (cache.staf = daftarStaf_()), out = [];
+  st.forEach(function (s) {
+    var ok = s.role === 'pemilik';
+    if (jenis === 'semua') ok = true;
+    if (jenis === 'repair' && s.role === 'repair') ok = true;
+    if (jenis === 'sales' || jenis === 'oleh') {
+      if (!x.customerId) ok = true; // calon pelanggan tanpa ID: semua staf
+      else if (s.role === 'sales') {
+        var kc = kodeCustomer_(x.customerId, cache);
+        if (s.kode.some(function (k) { return kc.indexOf(k) >= 0; })) ok = true;
+      }
+      if (jenis === 'oleh' && x.oleh && s.email && s.email.toLowerCase() === String(x.oleh).toLowerCase()) ok = true;
+    }
+    if (ok) out.push(s.uid);
+  });
+  return out;
+}
+function pelanggan_(x, cache) {
+  var out = [x.uid];
+  if (x.customerId) {
+    cache.anggota = cache.anggota || {};
+    if (!cache.anggota[x.customerId]) {
+      var c = null; try { c = bacaDok_('customers/' + x.customerId); } catch (e) { c = null; }
+      cache.anggota[x.customerId] = (c && c.members) || [];
+    }
+    out = out.concat(cache.anggota[x.customerId]);
+  }
+  return out;
+}
+function kirimFcm_(token, judul, isi, link) {
+  var res = UrlFetchApp.fetch('https://fcm.googleapis.com/v1/projects/' + PROJECT_ID + '/messages:send', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() },
+    payload: JSON.stringify({ message: {
+      token: token,
+      notification: { title: judul, body: isi },
+      data: { link: link || '#/' },
+      android: { priority: 'high', notification: { channel_id: 'sts', icon: 'ic_stat_sts', color: '#1d8a4a' } },
+    } }),
+  });
+  var c = res.getResponseCode();
+  if (c < 300) return 'ok';
+  var t = res.getContentText();
+  if (c === 404 || /UNREGISTERED|INVALID_ARGUMENT.*registration/i.test(t)) return 'invalid';
+  Logger.log('FCM ' + c + ': ' + t.slice(0, 300));
+  return 'error';
+}
+function kirimKe_(uids, judul, isi, link, n) {
+  var sudah = {};
+  uids.forEach(function (uid) {
+    if (!uid || sudah[uid]) return;
+    sudah[uid] = 1;
+    var u = bacaDok_('users/' + uid), tokens = (u && u.fcmTokens) || [], buang = [];
+    tokens.forEach(function (t) { var r = kirimFcm_(t, judul, isi, link); if (r === 'ok') n.kirim++; if (r === 'invalid') buang.push(t); });
+    if (buang.length) commit_([{ transform: { document: DOCROOT + '/users/' + uid, fieldTransforms: [{ fieldPath: 'fcmTokens', removeAllFromArray: { values: buang.map(nilai_) } }] } }]);
+  });
+}
+
+function tglKunjungan_(w) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?: (\d{2}):(\d{2}))?/.exec(w || ''), b = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+  return m ? +m[3] + ' ' + b[+m[2] - 1] + ' ' + m[1] + (m[4] ? ', ' + m[4] + '.' + m[5] : '') : (w || '');
+}
+/** Notifikasi kunjungan teknisi baru (tiap sinkron 1 jam): akun dalam ID Customer per kunjungan, staf satu ringkasan. */
+function notifKunjunganBaru_(xs) {
+  if (!xs.length) return;
+  if (xs.length > 200) { Logger.log('Kunjungan baru ' + xs.length + ' (sinkron ulang?), notifikasi dilewati.'); return; }
+  var cache = {}, n = { kirim: 0 }, cust = {};
+  xs.forEach(function (x) {
+    cust[x.customerId] = x.customer || x.customerId;
+    var anggota = pelanggan_({ customerId: x.customerId }, cache).filter(Boolean);
+    if (anggota.length) kirimKe_(anggota, 'Kunjungan teknisi ' + tglKunjungan_(x.waktu), (x.jobDetail || x.job) + (x.engineer ? ' · ' + x.engineer : ''), '#/kunjungan', n);
+  });
+  var cs = Object.keys(cust);
+  kirimKe_(penerimaStaf_('semua', {}, cache), 'Kunjungan teknisi baru', xs.length + ' kunjungan: ' + cs.slice(0, 3).map(function (c) { return cust[c]; }).join(', ') + (cs.length > 3 ? ', …' : ''), '#/kunjungan', n);
+  Logger.log('Notifikasi kunjungan baru: ' + xs.length + ' kunjungan, ' + n.kirim + ' terkirim.');
 }

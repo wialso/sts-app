@@ -316,7 +316,9 @@ function sinkronSekarang() {
       baru['I:' + cid] = '1';
       if (st['I:' + cid] !== '1') writes.push({ update: { name: DOCROOT + '/customerIds/' + cid, fields: fields_({ ada: true }) } });
     });
+    var baruMasuk = {}, adaStatus = Object.keys(st).length > 0; // baris baru untuk notifikasi
     Object.keys(d.jual).forEach(function (id) {
+      if (adaStatus && !st['P:' + id]) { var jb = d.jual[id]; (baruMasuk[jb.cid] = baruMasuk[jb.cid] || []).push(jb.data); }
       // status per baris: <hash data pelanggan>|<ID customer>|<hash salinan staf>|<kode marketing>
       var j = d.jual[id], key = 'P:' + id, h = hash_({ cid: j.cid, data: j.data, harga: j.harga }) + '|' + j.cid, lama = (st[key] || '').split('|');
       if (lama[0] + '|' + lama[1] !== h) {
@@ -349,6 +351,7 @@ function sinkronSekarang() {
     if (writes.length > 18000) throw new Error('Terlalu banyak perubahan (' + writes.length + ') untuk kuota harian. Hubungi pengembang.');
     commit_(writes);
     simpanStatus_(baru);
+    try { notifPenjualanBaru_(baruMasuk, d.cust); } catch (e) { Logger.log('Notifikasi penjualan dilewati: ' + e.message); }
     try { sinkronRingkasan_(d); } catch (e) { Logger.log('Ringkasan customer dilewati: ' + e.message); }
     try { sinkronProduk(); } catch (e) { Logger.log('Daftar unit dilewati: ' + e.message); }
     Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + ', salinan staf: ' + n.staf + '. Dilewati: ' + JSON.stringify(d.lewat));
@@ -589,4 +592,27 @@ function kirimNotifikasi() {
   } finally {
     lock.releaseLock();
   }
+}
+
+/** Notifikasi pembelian baru (dari sinkron PJ LS, tiap 1 jam): akun dalam ID Customer per invoice, staf satu ringkasan. */
+function notifPenjualanBaru_(baruMasuk, namaCust) {
+  var cids = Object.keys(baruMasuk);
+  if (!cids.length) return;
+  var total = cids.reduce(function (a, c) { return a + baruMasuk[c].length; }, 0);
+  if (total > 300) { Logger.log('Baris baru ' + total + ' (sinkron ulang?), notifikasi dilewati.'); return; }
+  var cache = {}, n = { kirim: 0 }, nInv = 0;
+  cids.forEach(function (cid) {
+    var inv = {};
+    baruMasuk[cid].forEach(function (r) { var k = r.invoice || r.label; (inv[k] = inv[k] || []).push(r); });
+    var anggota = pelanggan_({ customerId: cid }, cache).filter(Boolean);
+    Object.keys(inv).forEach(function (k) {
+      nInv++;
+      if (!anggota.length) return;
+      var rs = inv[k], isi = rs.slice(0, 3).map(function (r) { return (r.qty ? r.qty + '× ' : '') + r.tipe; }).join(', ') + (rs.length > 3 ? ' dan ' + (rs.length - 3) + ' lainnya' : '');
+      kirimKe_(anggota, 'Pembelian baru ' + k, isi, '#/riwayat', n);
+    });
+  });
+  kirimKe_(penerimaStaf_('semua', {}, cache), 'Penjualan baru', nInv + ' invoice dari ' + cids.length + ' customer: ' +
+    cids.slice(0, 3).map(function (c) { return namaCust[c] || c; }).join(', ') + (cids.length > 3 ? ', …' : ''), '#/riwayat', n);
+  Logger.log('Notifikasi penjualan baru: ' + nInv + ' invoice, ' + n.kirim + ' terkirim.');
 }
