@@ -1,7 +1,7 @@
 // Backend UJI LOKAL (tanpa Firebase). Data disimpan di localStorage browser ini saja.
 // Saat build aplikasi, file ini diganti backend Firebase (src/backend-firebase.js).
 (function () {
-  var KEY = 'sts-mock-v2';
+  var KEY = 'sts-mock-v3';
   var mem = null;
   function seed() {
     var t = Date.now();
@@ -17,7 +17,12 @@
           { id: 'STS10-00042902', label: 'STS10-00042902', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'MCRF 3.6kW 20 OHM J', deskripsi: '3600 Watt 20 Ohm 18.5 ~ 22 kW 25 ~ 30 HP', qty: 1, serials: [] },
           { id: 'STS10-00042651', label: 'STS10-00042651', invoice: 'STS10-0004265', tanggal: '2026-11-20', noPo: 'PONB000130', tipe: 'LSLV0015G100C-4EONN', deskripsi: '1.5 kW 2 HP 3 Phase 380V~460V Built-in Potensio Meter & Dynamic Braking Unit', qty: 2, serials: ['55026609107', '55026609108'] },
         ],
+        DR0054: [
+          { id: 'STS10-00041102', label: 'STS10-00041102', invoice: 'STS10-0004110', tanggal: '2026-09-14', noPo: 'PO-2209', tipe: 'SV0110iS7-4', deskripsi: '11 kW 15 HP 3 Phase 380V~480V', qty: 1, serials: ['550A7781B10'] },
+        ],
       },
+      // harga satuan per LABEL (hanya terlihat staf)
+      harga: { 'STS10-00042901': 35000000, 'STS10-00042902': 7750000, 'STS10-00042651': 5200000, 'STS10-00041102': 9100000 },
       akses: [], perbaikan: [], penawaran: [],
       // contoh sebagian tipe dari sheet UNIT LS
       produk: ["APC-PN05CS", "APC-PN20ES", "APCF-PF20NB", "APCS-CN101A", "APCS-EN05AS", "APCS-EN05DS1", "APCS-PN20LSC", "APM-FE09GEK", "APM-FE09GMK", "APM-FE13GEK2", "APM-FEP13GMK", "APM-FF75GEK", "APM-FFP12MMK2", "APM-FFP20MMK2", "APM-FFP75DMK2", "APM-FGP30MEK", "APMC-FCL03DYK", "C40HF-10PB-1", "C40HF-30PB-XGP1", "iS7 16BIT BINARY XB-S7M1", "iS7 24V ENCORDER, XK-S7M1", "iS7 CANOpen", "iS7 CC-LINK", "iS7 DEVICENET", "iS7 DRIVE COPY UNIT UX-S7M1", "iXP2-1200A-EX", "iXP2-1500A", "iXP2H-0704D10", "L7CA004U", "LSLV0004M100-1EOFNA", "LSLV0004M100-1EOFNS", "LSLV0008M100-1EOFNA", "LSLV0008M100-1EOFNS", "LSLV0015M100-1EOFNA", "LSLV0015M100-1EOFNS", "LSLV0015S100-4EXFNS", "LSLV0055S100-4EXFNS", "LSLV0075H100-4COFN", "LSLV0110H100-2CONN(NEW)", "LSLV0110S100-2EONNM", "LSLV0550H100-4COND", "LSLV1850H100-4COFD", "LSLV2200H100-4COFD", "PCB ASS`Y,CONTROL,SV-IS7", "R32C-NS5A-40P", "SI 240R", "SI 4630NF", "SI 550 (Mixing)", "SOFT STARTER,SSCi-140-V6-C2,140A", "SOFT STARTER,SSMi-1250B-V5-C1-H,1250A", "SV0075iS7-2 NO", "SV0220iS7-4 NO", "SV1320iP5A-4OL", "SV1600IS7-4SODT (SAFETY)", "XBC-DP60SU", "XBC-DR14E", "XBF-TC04RT", "XBL-RMEA", "XGB-M08A", "XGF-AD8A", "XGF-PN8B", "XGQ-TR8A"],
@@ -119,6 +124,23 @@
     hapusPenawaran: function (id) {
       var d = load(); d.penawaran = d.penawaran.filter(function (x) { return x.id !== id; }); save(); return wait();
     },
+    staf: function () { var u = cur(); return wait(u && u.role ? u.role : null); },
+    cariPenjualan: function (teks) {
+      var d = load(), t = String(teks || '').trim(), U = t.toUpperCase(), sn = U.replace(/[^A-Z0-9]/g, ''), out = [];
+      if (!t) return wait([]);
+      Object.keys(d.penjualan).forEach(function (cid) {
+        var nama = (d.customers[cid] || {}).nama || '';
+        d.penjualan[cid].forEach(function (p) {
+          var hit = cid === U.replace(/\s+/g, '') || p.invoice === U || p.noPo === t || (nama && nama.indexOf(U) === 0) || (sn && (p.serials || []).indexOf(sn) >= 0);
+          if (hit) out.push(Object.assign(clone(p), { customerId: cid, namaCustomer: nama, hargaSatuan: d.harga[p.label] == null ? null : d.harga[p.label] }));
+        });
+      });
+      return wait(out);
+    },
+    semuaPerbaikan: function () { return wait(load().perbaikan.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
+    semuaPenawaran: function () { return wait(load().penawaran.map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; })); },
+    // khusus uji: jadikan akun yang sedang masuk sebagai staf (null = kembali pelanggan)
+    _ujiJadiStaf: function (role) { var u = cur(); if (u) { u.role = role === null ? null : (role || 'pemilik'); save(); } },
     hapusAkun: function (pass) {
       var d = load(), u = cur();
       if (u.pass !== pass) return fail('Email atau password salah.');

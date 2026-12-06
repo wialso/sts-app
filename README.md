@@ -46,7 +46,9 @@ Ulangi setiap kali file ini berubah.
 2. Firebase Console > Authentication > Users: salin **User UID** email tersebut.
 3. Firestore Database > **Start collection** `staff` > Document ID = UID tadi > field `role` (string) = `pemilik` > Save.
 
-Staf lain (`sales`, `repair`) nanti ditambahkan dari halaman admin.
+Staf lain (`sales`, `repair`) ditambahkan dengan cara yang sama. Semua staf punya akses yang sama di aplikasi:
+riwayat pembelian semua customer termasuk harga (cari per ID, nama, serial, invoice, No. PO), semua request perbaikan
+dan permintaan penawaran beserta data pelanggan. Hanya `pemilik` yang boleh mengubah koleksi `staff`.
 
 ### Susunan data
 | Koleksi | Isi | Ditulis oleh |
@@ -54,10 +56,10 @@ Staf lain (`sales`, `repair`) nanti ditambahkan dari halaman admin.
 | `users/{uid}` | Profil pelanggan | Pelanggan |
 | `customers/{idCustomer}` | `nama`, `ownerUid`, `ownerEmail`, `members[]` | `nama` dari Apps Script; pelanggan hanya klaim pertama |
 | `customers/{id}/penjualan/{LABEL}` | `invoice`, `tanggal` (YYYY-MM-DD), `noPo`, `kodeBarang`, `tipe`, `deskripsi`, `qty`, `serials[]` (tanpa harga) | Apps Script dari sheet PJ LS |
-| `hargaJual/{LABEL}` | `customerId`, `invoice`, `tipe`, `qty`, `hargaSatuan` (sebelum PPN). Hanya pemilik dan sales yang bisa membaca | Apps Script |
+| `hargaJual/{LABEL}` | Salinan lengkap penjualan untuk staf: semua field penjualan + `customerId`, `namaCustomer`, `hargaSatuan` (sebelum PPN). Hanya staf yang bisa membaca | Apps Script |
 | `accessRequests/{id}_{uid}` | Permintaan email tambahan ke ID customer | Pelanggan; disetujui pemilik |
 | `perbaikan/{SRV-…}` | Request perbaikan, `status`, `catatan`, `riwayat[]` | Pelanggan buat; repair/pemilik ubah |
-| `penawaran/{uid}_{slot}` | `no` (RFQ-…), `slot` 1–10, `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status`. Maksimal 10 per akun; pelanggan boleh hapus permanen | Pelanggan buat; sales/pemilik isi harga |
+| `penawaran/{uid}_{slot}` | `no` (RFQ-…), `slot` 1–10, `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status`. Maksimal 10 permintaan per akun, 1–10 item per permintaan; pelanggan boleh hapus permanen | Pelanggan buat; sales/pemilik isi harga |
 | `produk/daftar` | `tipe[]`, `jumlah` (pencarian tipe di penawaran) | Apps Script dari sheet UNIT LS (STATUS_UNIT = Yes) |
 | `katalog/{x}` | `judul`, `kategori` (mis. Inverter, Servo, PLC), `jenis` (Katalog / User manual), `deskripsi`, `link` (URL PDF atau Google Drive), `gambar` (URL, boleh kosong), `urut` (angka), `aktif` (boolean, false = disembunyikan) | Pemilik (sementara lewat Firebase Console) |
 | `promo/{x}` | `judul`, `jenis` (Event / Promo), `isi`, `mulai` dan `sampai` (YYYY-MM-DD), `tempat`, `link`, `gambar`, `aktif`. Lewat tanggal `sampai` otomatis tidak tampil | Pemilik (sementara lewat Firebase Console) |

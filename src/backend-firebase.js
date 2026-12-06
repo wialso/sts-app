@@ -9,7 +9,7 @@ import {
 } from 'firebase/auth';
 import {
   initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
-  serverTimestamp,
+  serverTimestamp, limit,
 } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -55,6 +55,8 @@ function plain(snap) {
   return { id: snap.id, ...d };
 }
 let PRODUK = null;
+let STAF = { uid: null, role: null };
+const BATAS_CARI = 300;
 function byNewest(a, b) { return (b.dibuat || 0) - (a.dibuat || 0); }
 
 window.STS = {
@@ -167,6 +169,36 @@ window.STS = {
     status, diubah: serverTimestamp(), dijawab: serverTimestamp(),
   })),
   hapusPenawaran: (id) => run(() => deleteDoc(doc(db, 'penawaran', id))),
+
+  // ----- staf STS (pemilik, sales, repair: akses sama) -----
+  staf: () => run(async () => {
+    const u = auth.currentUser;
+    if (!u) return null;
+    if (STAF.uid !== u.uid) {
+      let role = null;
+      try { const s = await getDoc(doc(db, 'staff', u.uid)); role = s.exists() ? (s.data().role || 'staf') : null; } catch (e) { role = null; }
+      STAF = { uid: u.uid, role };
+    }
+    return STAF.role;
+  }),
+  // Cari di salinan penjualan staf (hargaJual): ID customer, serial, invoice, No PO, atau awal nama customer
+  cariPenjualan: (teks) => run(async () => {
+    const t = String(teks || '').trim();
+    if (!t) return [];
+    const U = t.toUpperCase(), col = collection(db, 'hargaJual'), sn = U.replace(/[^A-Z0-9]/g, '');
+    const qs = [
+      query(col, where('customerId', '==', U.replace(/\s+/g, '').replace(/\//g, '_')), limit(BATAS_CARI)),
+      query(col, where('invoice', '==', U), limit(BATAS_CARI)),
+      query(col, where('noPo', '==', t), limit(BATAS_CARI)),
+      query(col, where('namaCustomer', '>=', U), where('namaCustomer', '<=', U + '\uf8ff'), limit(BATAS_CARI)),
+    ];
+    if (sn) qs.push(query(col, where('serials', 'array-contains', sn), limit(BATAS_CARI)));
+    const hasil = {};
+    for (const snap of await Promise.all(qs.map((q) => getDocs(q)))) snap.docs.forEach((d) => { hasil[d.id] = plain(d); });
+    return Object.values(hasil);
+  }),
+  semuaPerbaikan: () => run(async () => (await getDocs(collection(db, 'perbaikan'))).docs.map(plain).sort(byNewest)),
+  semuaPenawaran: () => run(async () => (await getDocs(collection(db, 'penawaran'))).docs.map(plain).sort(byNewest)),
 
   hapusAkun: (pass) => run(async () => {
     const u = auth.currentUser;

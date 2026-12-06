@@ -3,7 +3,7 @@
  *
  * - Hanya MEMBACA sheet. Tidak mengubah isi sheet maupun AppSheet.
  * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama), customerIds/{ID} (penanda), customers/{ID}/penjualan/{LABEL},
- *   hargaJual/{LABEL} (harga satuan, hanya bisa dibaca staf STS) dan produk/daftar (tipe unit dari sheet UNIT LS).
+ *   hargaJual/{LABEL} (salinan lengkap + harga + nama customer, hanya bisa dibaca staf STS) dan produk/daftar (sheet UNIT_LS).
  * - Yang dikirim untuk pelanggan hanya: invoice, tanggal, No PO, kode & nama barang, deskripsi, jumlah,
  *   serial number. Harga satuan (HS, sebelum PPN) dipisah ke hargaJual. Kolom internal (marketing, komisi, poin,
  *   status bayar, subtotal, PPN, dll.) TIDAK dikirim.
@@ -235,7 +235,7 @@ function sinkronSekarang() {
   var lock = LockService.getScriptLock();
   if (!lock.tryLock(10000)) { Logger.log('Sinkron lain sedang berjalan.'); return; }
   try {
-    var d = bacaSheet_(), st = muatStatus_(), baru = {}, writes = [], n = { tulis: 0, hapus: 0, customer: 0 };
+    var d = bacaSheet_(), st = muatStatus_(), baru = {}, writes = [], n = { tulis: 0, hapus: 0, customer: 0, staf: 0 };
     Object.keys(d.cust).forEach(function (cid) {
       var key = 'C:' + cid, h = hash_(d.cust[cid]);
       baru[key] = h;
@@ -249,16 +249,21 @@ function sinkronSekarang() {
       if (st['I:' + cid] !== '1') writes.push({ update: { name: DOCROOT + '/customerIds/' + cid, fields: fields_({ ada: true }) } });
     });
     Object.keys(d.jual).forEach(function (id) {
-      var j = d.jual[id], key = 'P:' + id, h = hash_(j) + '|' + j.cid;
-      baru[key] = h;
-      if (st[key] !== h) {
+      // status per baris: <hash data pelanggan>|<ID customer>|<hash salinan staf>
+      var j = d.jual[id], key = 'P:' + id, h = hash_(j) + '|' + j.cid, lama = (st[key] || '').split('|');
+      if (lama[0] + '|' + lama[1] !== h) {
         var old = st[key];
         if (old && old.split('|')[1] !== j.cid) writes.push({ delete: DOCROOT + '/customers/' + old.split('|')[1] + '/penjualan/' + id });
         writes.push({ update: { name: DOCROOT + '/customers/' + j.cid + '/penjualan/' + id, fields: fields_(j.data) } });
-        // harga terpisah, hanya staf STS yang boleh membaca
-        writes.push({ update: { name: DOCROOT + '/hargaJual/' + id, fields: fields_({ customerId: j.cid, invoice: j.data.invoice, tipe: j.data.tipe, qty: j.data.qty, hargaSatuan: j.harga }) } });
         n.tulis++;
       }
+      // Salinan lengkap untuk staf STS (termasuk harga dan nama customer), dicari per serial/ID/invoice.
+      // Hanya staf yang boleh membaca. Status hash terpisah agar data pelanggan tidak ikut ditulis ulang.
+      var staf = { customerId: j.cid, namaCustomer: d.cust[j.cid] || '', hargaSatuan: j.harga };
+      Object.keys(j.data).forEach(function (k) { staf[k] = j.data[k]; });
+      var hh = hash_(staf).slice(0, 8);
+      baru[key] = h + '|' + hh;
+      if (lama[2] !== hh) { writes.push({ update: { name: DOCROOT + '/hargaJual/' + id, fields: fields_(staf) } }); n.staf++; }
     });
     Object.keys(st).forEach(function (key) {
       if (key.indexOf('P:') === 0 && !baru[key]) {
@@ -271,7 +276,7 @@ function sinkronSekarang() {
     commit_(writes);
     simpanStatus_(baru);
     try { sinkronProduk(); } catch (e) { Logger.log('Daftar unit dilewati: ' + e.message); }
-    Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + '. Dilewati: ' + JSON.stringify(d.lewat));
+    Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + ', salinan staf: ' + n.staf + '. Dilewati: ' + JSON.stringify(d.lewat));
   } finally {
     lock.releaseLock();
   }
