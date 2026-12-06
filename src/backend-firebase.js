@@ -51,8 +51,10 @@ function toDate(v) { return v && typeof v.toDate === 'function' ? v.toDate() : (
 function plain(snap) {
   const d = snap.data();
   for (const k of ['dibuat', 'diubah', 'dijawab', 'diklaim']) if (k in d) d[k] = toDate(d[k]);
+  for (const k of Object.keys(d)) if (d[k] && typeof d[k].toDate === 'function') d[k] = d[k].toDate();
   return { id: snap.id, ...d };
 }
+let PRODUK = null;
 function byNewest(a, b) { return (b.dibuat || 0) - (a.dibuat || 0); }
 
 window.STS = {
@@ -122,8 +124,20 @@ window.STS = {
   }),
   penjualan: (cid) => run(async () => (await getDocs(collection(db, 'customers', cid, 'penjualan'))).docs.map(plain)),
 
-  produk: () => run(async () => (await getDocs(collection(db, 'produk'))).docs.map(plain)
-    .filter((p) => p.aktif !== false).map((p) => p.tipe).filter(Boolean).sort()),
+  // Satu dokumen produk/daftar berisi array tipe (dari sheet UNIT LS lewat Apps Script)
+  produk: () => run(async () => {
+    if (!PRODUK) {
+      const s = await getDoc(doc(db, 'produk', 'daftar'));
+      PRODUK = s.exists() && Array.isArray(s.data().tipe) ? s.data().tipe : [];
+    }
+    return PRODUK.slice();
+  }),
+
+  // Katalog / user manual dan event & promo: boleh dibaca tanpa login
+  katalog: () => run(async () => (await getDocs(collection(db, 'katalog'))).docs.map(plain)
+    .filter((k) => k.aktif !== false && k.judul)),
+  promo: () => run(async () => (await getDocs(collection(db, 'promo'))).docs.map(plain)
+    .filter((k) => k.aktif !== false && k.judul)),
 
   buatPerbaikan: (data) => run(async () => {
     await setDoc(doc(db, 'perbaikan', data.no), {
@@ -137,8 +151,9 @@ window.STS = {
     return (await getDocs(q)).docs.map(plain).sort(byNewest);
   }),
 
+  // ID dokumen = <uid>_<slot 1..10>: aturan Firestore membatasi 10 permintaan tersimpan per akun
   buatPenawaran: (data) => run(async () => {
-    await setDoc(doc(db, 'penawaran', data.no), {
+    await setDoc(doc(db, 'penawaran', auth.currentUser.uid + '_' + data.slot), {
       ...data, uid: auth.currentUser.uid, email: auth.currentUser.email, status: 'Diajukan',
       dibuat: serverTimestamp(), diubah: serverTimestamp(),
     });
@@ -148,9 +163,10 @@ window.STS = {
     const q = query(collection(db, 'penawaran'), where('uid', '==', auth.currentUser.uid));
     return (await getDocs(q)).docs.map(plain).sort(byNewest);
   }),
-  jawabPenawaran: (no, status) => run(() => updateDoc(doc(db, 'penawaran', no), {
+  jawabPenawaran: (id, status) => run(() => updateDoc(doc(db, 'penawaran', id), {
     status, diubah: serverTimestamp(), dijawab: serverTimestamp(),
   })),
+  hapusPenawaran: (id) => run(() => deleteDoc(doc(db, 'penawaran', id))),
 
   hapusAkun: (pass) => run(async () => {
     const u = auth.currentUser;

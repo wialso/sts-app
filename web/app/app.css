@@ -66,7 +66,17 @@ input:focus,select:focus,textarea:focus{outline:2px solid var(--acc);outline-off
 .dbox{background:#fff;border-radius:14px;padding:18px;max-width:380px;width:100%}
 .dbox p{white-space:pre-line}
 .foot{margin-top:26px;font-size:12.5px;color:var(--mut);text-align:center}
-@media (min-width:600px){.tiles{grid-template-columns:repeat(4,1fr)}.top{padding:8px max(4vw,16px)}}
+@media (min-width:600px){.tiles{grid-template-columns:repeat(3,1fr)}.top{padding:8px max(4vw,16px)}}
 .li{border-top:1px solid var(--line);margin-top:10px;padding-top:10px}
 .cari{margin:4px 0 6px}
 .cari input{background:#fff}
+.sug{display:flex;flex-direction:column;border:1px solid #c5cbc4;border-radius:9px;background:#fff;overflow:hidden;margin-top:-4px}
+.sug button{font:inherit;font-size:14.5px;text-align:left;background:#fff;border:0;border-bottom:1px solid var(--line);padding:10px 12px;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.sug button:last-child{border-bottom:0}
+.sug button:active,.sug button:hover{background:#eef6f1}
+.btn.sm{padding:8px 12px;font-size:14px;margin-top:10px;align-self:flex-start}
+.doc{display:flex;gap:12px;align-items:flex-start}
+.doc .dtx{flex:1;display:flex;flex-direction:column}
+.doc .thumb{width:64px;height:84px;object-fit:cover;border-radius:6px;border:1px solid var(--line);flex:none;background:#f4f5f3}
+.evt .banner{display:block;width:calc(100% + 28px);max-width:none;margin:-14px -14px 12px;border-radius:12px 12px 0 0;aspect-ratio:16/9;object-fit:cover;background:#f4f5f3}
+.evt{display:flex;flex-direction:column}

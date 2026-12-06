@@ -23,6 +23,14 @@
     for (var i = 0; i < 4; i++) s += a[Math.floor(Math.random() * a.length)];
     return prefix + '-' + String(d.getFullYear()).slice(2) + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0') + '-' + s;
   }
+  var MAKS_RFQ = 10;
+  function ringkas(s) { return String(s || '').toLowerCase().replace(/[\s\-_.\/()]+/g, ''); }
+  function ymd(v) {
+    if (!v) return '';
+    if (v instanceof Date) return v.getFullYear() + '-' + String(v.getMonth() + 1).padStart(2, '0') + '-' + String(v.getDate()).padStart(2, '0');
+    return String(v).slice(0, 10);
+  }
+  function aman(u) { return /^https?:\/\//i.test(String(u || '')) ? String(u) : ''; }
   function normId(s) { return String(s || '').toUpperCase().replace(/\s+/g, ''); }
   function toast(m) {
     var t = $('#toast'); t.textContent = m; t.hidden = false;
@@ -62,6 +70,8 @@
     sim: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="5" y="2.5" width="14" height="19" rx="2"/><rect x="8" y="5.5" width="8" height="5" rx="1"/><circle cx="12" cy="15.5" r="2.5"/></svg>',
     riw: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 15h7M9 7h3"/></svg>',
     rep: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5a4 4 0 0 0-5.3 5L4 16.7 7.3 20l5.2-5.2a4 4 0 0 0 5-5.3l-2.4 2.4-2.6-.6-.6-2.6z"/></svg>',
+    kat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.5 1.5 0 0 0-1.5-1.5H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.5 1.5 0 0 1 1.5-1.5H20z"/></svg>',
+    evt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/><path d="M8.5 14h3v3h-3z"/></svg>',
     pen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.5"/></svg>',
   };
 
@@ -77,6 +87,8 @@
       '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Invoice, unit, dan serial number</span></a>' +
       '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
+      '<a class="tile" href="#/katalog">' + IC.kat + '<b>Katalog &amp; user manual</b><span>Dokumen produk dan panduan</span></a>' +
+      '<a class="tile" href="#/event">' + IC.evt + '<b>Event &amp; promo</b><span>Acara, pelatihan, dan promo</span></a>' +
       '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
   };
 
@@ -180,7 +192,6 @@
               var sr = (p.serials || (p.serial ? [p.serial] : [])).filter(Boolean);
               return '<div class="li" data-q="' + esc([p.tipe, p.deskripsi, p.kodeBarang].concat(sr).join(' ').toLowerCase()) + '"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
                 '<dl class="kv"><dt>Jumlah</dt><dd>' + esc(p.qty == null ? '–' : p.qty) + '</dd>' +
-                (typeof p.hargaSatuan === 'number' ? '<dt>Harga satuan</dt><dd>' + rupiah(p.hargaSatuan) + ' <span class="mut small">(sebelum PPN)</span></dd>' : '') +
                 (sr.length ? '<dt>Serial</dt><dd>' + sr.map(esc).join('<br>') + '</dd>' : '') + '</dl></div>';
             }).join('') + '</div>';
         });
@@ -305,12 +316,15 @@
   R.penawaran = async function () {
     setTop('Permintaan penawaran', '#/'); loading();
     try {
-      var xs = await B.penawaranSaya();
-      var h = '<h1>Permintaan penawaran</h1><p><a class="btn wide" href="#/penawaran/baru">Buat permintaan penawaran</a></p>';
+      var xs = await B.penawaranSaya(), penuh = xs.length >= MAKS_RFQ;
+      var h = '<h1>Permintaan penawaran</h1>' +
+        (penuh ? '<div class="note warn">Sudah ada ' + xs.length + ' dari ' + MAKS_RFQ + ' permintaan tersimpan. Hapus permintaan lama untuk membuat yang baru.</div>'
+          : '<p><a class="btn wide" href="#/penawaran/baru">Buat permintaan penawaran</a></p>') +
+        (xs.length ? '<p class="mut small">' + xs.length + ' dari ' + MAKS_RFQ + ' permintaan tersimpan.</p>' : '');
       if (!xs.length) h += '<p class="empty">Belum ada permintaan penawaran.</p>';
       xs.forEach(function (x) {
         var n = (x.items || []).length, t = hitung(x);
-        h += '<a class="card" href="#/penawaran/' + encodeURIComponent(x.no) + '"><div class="hd"><h3>' + esc(x.no) + '</h3>' + chip(x.status) + '</div>' +
+        h += '<a class="card" href="#/penawaran/' + encodeURIComponent(x.id || x.no) + '"><div class="hd"><h3>' + esc(x.no) + '</h3>' + chip(x.status) + '</div>' +
           '<dl class="kv"><dt>Item</dt><dd>' + n + ' item: ' + esc((x.items || []).map(function (i) { return i.tipe; }).join(', ')) + '</dd>' +
           '<dt>Diajukan</dt><dd>' + tgl(x.dibuat) + '</dd>' + (x.status !== 'Diajukan' && t.tot ? '<dt>Total</dt><dd>' + rupiah(t.tot) + '</dd>' : '') + '</dl></a>';
       });
@@ -321,21 +335,46 @@
   R.penawaranBaru = async function () {
     setTop('Permintaan penawaran baru', '#/penawaran'); loading();
     try {
-      var produk = await B.produk(), cs = await B.customersSaya();
-      var LAIN = '__lain';
-      view.innerHTML = '<h1>Permintaan penawaran</h1><p class="mut small">Pilih tipe produk dan jumlahnya. Harga akan diisi oleh STS Surabaya.</p>' +
+      var produk = await B.produk(), cs = await B.customersSaya(), ada = await B.penawaranSaya();
+      var uid = USER.uid, pakai = {}, slot = 0;
+      ada.forEach(function (x) { var m = String(x.id || '').split('_'); if (m[0] === uid) pakai[m[1]] = 1; });
+      for (var sl = 1; sl <= MAKS_RFQ && !slot; sl++) if (!pakai[sl]) slot = sl;
+      if (ada.length >= MAKS_RFQ || !slot) {
+        view.innerHTML = '<h1>Permintaan penawaran</h1><div class="note warn">Sudah ada ' + ada.length + ' dari ' + MAKS_RFQ + ' permintaan tersimpan. Hapus permintaan lama untuk membuat yang baru.</div><p style="margin-top:12px"><a class="btn sec" href="#/penawaran">Lihat daftar permintaan</a></p>';
+        return;
+      }
+      var kunci = {}; produk.forEach(function (t) { kunci[t.toLowerCase()] = t; });
+      var idx = produk.map(function (t) { return [ringkas(t), t]; });
+      view.innerHTML = '<h1>Permintaan penawaran</h1><p class="mut small">Ketik tipe produk lalu pilih dari daftar, atau tulis sendiri bila tidak ada. Harga akan diisi oleh STS Surabaya.</p>' +
         '<form id="f" novalidate><div id="items" style="display:flex;flex-direction:column;gap:10px"></div>' +
         '<button class="btn sec" type="button" id="add">+ Tambah item</button>' +
         '<label>Catatan <small>(boleh dikosongkan) mis. lokasi pengiriman, kebutuhan waktu</small><textarea name="catatan" maxlength="1000"></textarea></label>' +
         '<p class="err" hidden></p><button class="btn wide" type="submit">Kirim permintaan</button></form>';
       var box = $('#items');
-      var opts = '<option value="">Pilih tipe produk…</option>' + produk.map(function (p) { return '<option>' + esc(p) + '</option>'; }).join('') + '<option value="' + LAIN + '">Lainnya (isi sendiri)</option>';
+      function cari(q) {
+        var k = ringkas(q); if (!k) return [];
+        var awal = [], isi = [];
+        for (var i = 0; i < idx.length && awal.length < 8; i++) {
+          var j = idx[i][0].indexOf(k);
+          if (j === 0) awal.push(idx[i][1]); else if (j > 0 && isi.length < 8) isi.push(idx[i][1]);
+        }
+        return awal.concat(isi).slice(0, 8);
+      }
       function addItem() {
         var d = document.createElement('div'); d.className = 'item';
-        d.innerHTML = '<div class="row2"><label>Tipe produk<select class="tp">' + opts + '</select></label><label>Qty<input class="qty" type="number" inputmode="numeric" min="1" max="9999" value="1"></label></div>' +
-          '<label class="lainL" hidden>Tipe / deskripsi produk<input class="lain" maxlength="120" placeholder="Contoh: Servo 750 W seri L7C"></label>' +
+        d.innerHTML = '<div class="row2"><label>Tipe produk<input class="tp" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Contoh: M100, iS7, L7C"></label><label>Qty<input class="qty" type="number" inputmode="numeric" min="1" max="9999" value="1"></label></div>' +
+          '<div class="sug" role="listbox" hidden></div><p class="mut small lainH" hidden>Tidak ada di daftar, dikirim sebagai isian sendiri.</p>' +
           '<button class="del" type="button">Hapus item</button>';
-        $('.tp', d).onchange = function () { var on = this.value === LAIN; $('.lainL', d).hidden = !on; if (on) $('.lain', d).focus(); };
+        var tp = $('.tp', d), sug = $('.sug', d), lh = $('.lainH', d);
+        function cek() { var v = tp.value.trim(); lh.hidden = !v || !!kunci[v.toLowerCase()] || !sug.hidden; }
+        tp.oninput = function () {
+          var r = cari(tp.value);
+          sug.innerHTML = r.map(function (t) { return '<button type="button" role="option">' + esc(t) + '</button>'; }).join('');
+          sug.hidden = !r.length || (r.length === 1 && r[0].toLowerCase() === tp.value.trim().toLowerCase()); cek();
+        };
+        sug.onpointerdown = function (e) { e.preventDefault(); };
+        sug.onclick = function (e) { var b = e.target.closest('button'); if (!b) return; tp.value = b.textContent; sug.hidden = true; cek(); $('.qty', d).focus(); };
+        tp.onblur = function () { setTimeout(function () { sug.hidden = true; cek(); }, 120); };
         $('.del', d).onclick = function () { if ($$('.item', box).length > 1) d.remove(); };
         box.appendChild(d);
       }
@@ -346,7 +385,7 @@
         e.preventDefault(); errBox(f);
         var items = [], bad = '';
         $$('.item', box).forEach(function (d, i) {
-          var tp = $('.tp', d).value, lain = tp === LAIN, tipe = lain ? $('.lain', d).value.trim() : tp, qty = parseInt($('.qty', d).value, 10);
+          var v = $('.tp', d).value.trim(), pas = kunci[v.toLowerCase()], lain = !pas, tipe = pas || v, qty = parseInt($('.qty', d).value, 10);
           if (!tipe) bad = bad || 'Item ' + (i + 1) + ': tipe produk belum diisi.';
           else if (!(qty >= 1 && qty <= 9999)) bad = bad || 'Item ' + (i + 1) + ': qty tidak valid.';
           items.push({ tipe: tipe, qty: qty, lainnya: lain });
@@ -355,8 +394,8 @@
         busy(f, true);
         try {
           var p = await profil(), no = nomor('RFQ');
-          await B.buatPenawaran({ no: no, items: items, catatan: f.catatan.value.trim(), customerId: (cs[0] && cs[0].id) || '', nama: p.nama || '', perusahaan: p.perusahaan || '', hp: p.hp || '' });
-          toast('Permintaan penawaran terkirim.'); location.replace('#/penawaran/' + encodeURIComponent(no));
+          await B.buatPenawaran({ no: no, slot: slot, items: items, catatan: f.catatan.value.trim(), customerId: (cs[0] && cs[0].id) || '', nama: p.nama || '', perusahaan: p.perusahaan || '', hp: p.hp || '' });
+          toast('Permintaan penawaran terkirim.'); location.replace('#/penawaran/' + encodeURIComponent(uid + '_' + slot));
         } catch (er) { errBox(f, er.message); busy(f, false); }
       };
     } catch (e) { gagal(e); }
@@ -365,8 +404,9 @@
   R.penawaranDetail = async function (no) {
     setTop(no, '#/penawaran'); loading();
     try {
-      var x = (await B.penawaranSaya()).filter(function (r) { return r.no === no; })[0];
+      var x = (await B.penawaranSaya()).filter(function (r) { return r.id === no || r.no === no; })[0];
       if (!x) { view.innerHTML = '<p class="empty">Data tidak ditemukan.</p>'; return; }
+      setTop(x.no, '#/penawaran');
       var ada = ['Penawaran dikirim', 'Diterima', 'Ditolak', 'Kedaluwarsa'].indexOf(x.status) >= 0, t = hitung(x);
       var h = '<div class="hd"><h1>' + (ada ? 'Penawaran harga' : 'Permintaan penawaran') + '</h1>' + chip(x.status) + '</div>' +
         '<div class="card"><dl class="kv"><dt>No.</dt><dd>' + esc(x.no) + '</dd><dt>Tanggal</dt><dd>' + tgl(x.dibuat) + '</dd>' +
@@ -389,13 +429,75 @@
       if (ada && x.syarat) h += '<h2>Keterangan / Syarat dan Ketentuan</h2><div class="card syarat">' + esc(x.syarat) + '</div>';
       if (x.status === 'Diajukan') h += '<div class="note">Permintaan sedang diproses STS Surabaya. Penawaran harga akan tampil di halaman ini.</div>';
       if (x.status === 'Penawaran dikirim') h += '<div class="row" style="margin-top:14px"><button class="btn red" id="tolak" type="button">Tolak</button><button class="btn" id="terima" type="button">Terima</button></div>';
+      h += '<p style="margin-top:22px"><button class="btn red wide" id="hapus" type="button">Hapus ' + (ada ? 'penawaran' : 'permintaan') + ' ini</button></p>';
       view.innerHTML = h;
+      $('#hapus').onclick = async function () {
+        if (!(await tanya('Hapus ' + x.no + '?\nData dihapus permanen, juga dari STS Surabaya, dan tidak bisa dikembalikan.', 'Hapus'))) return;
+        try { await B.hapusPenawaran(x.id); toast(x.no + ' dihapus.'); location.replace('#/penawaran'); }
+        catch (er) { toast(er.message); }
+      };
       async function jawab(st) {
         if (!(await tanya(st === 'Diterima' ? 'Terima penawaran ' + x.no + '?\nTotal ' + rupiah(t.tot) + '.' : 'Tolak penawaran ' + x.no + '?', st === 'Diterima' ? 'Terima' : 'Tolak'))) return;
-        try { await B.jawabPenawaran(x.no, st); toast(st === 'Diterima' ? 'Penawaran diterima. STS Surabaya akan menghubungi Anda.' : 'Penawaran ditolak.'); R.penawaranDetail(no); }
+        try { await B.jawabPenawaran(x.id, st); toast(st === 'Diterima' ? 'Penawaran diterima. STS Surabaya akan menghubungi Anda.' : 'Penawaran ditolak.'); R.penawaranDetail(no); }
         catch (er) { toast(er.message); }
       }
       if ($('#terima')) { $('#terima').onclick = function () { jawab('Diterima'); }; $('#tolak').onclick = function () { jawab('Ditolak'); }; }
+    } catch (e) { gagal(e); }
+  };
+
+  // ----- Katalog & user manual -----
+  R.katalog = async function () {
+    setTop('Katalog & user manual', '#/'); loading();
+    try {
+      var xs = (await B.katalog()).sort(function (a, b) { return (Number(a.urut) || 999) - (Number(b.urut) || 999) || String(a.judul).localeCompare(String(b.judul)); });
+      var grup = {}, urut = [];
+      xs.forEach(function (k) { var g = k.kategori || 'Lainnya'; if (!grup[g]) { grup[g] = []; urut.push(g); } grup[g].push(k); });
+      var h = '<h1>Katalog &amp; user manual</h1>';
+      if (!xs.length) h += '<p class="empty">Belum ada dokumen.</p>';
+      else h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Judul, seri, atau jenis dokumen"></label><p class="mut small" id="qn" hidden></p>';
+      urut.forEach(function (g) {
+        h += '<section class="grp"><h2>' + esc(g) + '</h2>' + grup[g].map(function (k) {
+          var link = aman(k.link), img = aman(k.gambar);
+          return '<div class="card doc" data-q="' + esc([k.judul, k.jenis, k.kategori, k.deskripsi].join(' ').toLowerCase()) + '">' +
+            (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy">' : '') +
+            '<div class="dtx"><div class="hd"><h3>' + esc(k.judul) + '</h3>' + (k.jenis ? chip('', k.jenis) : '') + '</div>' +
+            (k.deskripsi ? '<p class="mut small" style="margin:2px 0 0">' + esc(k.deskripsi) + '</p>' : '') +
+            (link ? '<a class="btn sec sm" href="' + esc(link) + '" target="_blank" rel="noopener">Buka dokumen</a>' : '') + '</div></div>';
+        }).join('') + '</section>';
+      });
+      view.innerHTML = h;
+      var q = $('#q');
+      if (q) q.oninput = function () {
+        var t = q.value.trim().toLowerCase(), n = 0;
+        $$('.grp').forEach(function (g) {
+          var any = false;
+          $$('.doc', g).forEach(function (c) { var hit = !t || c.getAttribute('data-q').indexOf(t) >= 0; c.hidden = !hit; if (hit) { any = true; n++; } });
+          g.hidden = !any;
+        });
+        var qn = $('#qn'); qn.hidden = !t; qn.textContent = n ? n + ' dokumen ditemukan.' : 'Tidak ada yang cocok dengan "' + q.value.trim() + '".';
+      };
+    } catch (e) { gagal(e); }
+  };
+
+  // ----- Event & promo -----
+  R.event = async function () {
+    setTop('Event & promo', '#/'); loading();
+    try {
+      var hari = ymd(new Date());
+      var xs = (await B.promo()).filter(function (k) { var s = ymd(k.sampai); return !s || s >= hari; })
+        .sort(function (a, b) { return ymd(a.mulai).localeCompare(ymd(b.mulai)) || String(a.judul).localeCompare(String(b.judul)); });
+      var h = '<h1>Event &amp; promo</h1>';
+      if (!xs.length) h += '<p class="empty">Belum ada event atau promo.</p>';
+      xs.forEach(function (k) {
+        var link = aman(k.link), img = aman(k.gambar), m = ymd(k.mulai), s = ymd(k.sampai);
+        var wkt = m && s ? (m === s ? tgl(m) : tgl(m) + ' – ' + tgl(s)) : m ? 'Mulai ' + tgl(m) : s ? 's.d. ' + tgl(s) : '';
+        h += '<div class="card evt">' + (img ? '<img class="banner" src="' + esc(img) + '" alt="" loading="lazy">' : '') +
+          '<div class="hd"><h3>' + esc(k.judul) + '</h3>' + (k.jenis ? chip('', k.jenis) : '') + '</div>' +
+          (wkt || k.tempat ? '<dl class="kv">' + (wkt ? '<dt>Waktu</dt><dd>' + wkt + '</dd>' : '') + (k.tempat ? '<dt>Tempat</dt><dd>' + esc(k.tempat) + '</dd>' : '') + '</dl>' : '') +
+          (k.isi ? '<p class="syarat" style="margin:8px 0 0">' + esc(k.isi) + '</p>' : '') +
+          (link ? '<a class="btn sec sm" href="' + esc(link) + '" target="_blank" rel="noopener">Buka tautan</a>' : '') + '</div>';
+      });
+      view.innerHTML = h;
     } catch (e) { gagal(e); }
   };
 
@@ -458,6 +560,8 @@
       case 'perbaikan': return parts[1] === 'baru' ? R.perbaikanBaru() : parts[1] ? R.perbaikanDetail(parts[1]) : R.perbaikan();
       case 'penawaran': return parts[1] === 'baru' ? R.penawaranBaru() : parts[1] ? R.penawaranDetail(parts[1]) : R.penawaran();
       case 'akun': return R.akun();
+      case 'katalog': return R.katalog();
+      case 'event': return R.event();
       default: return R.home();
     }
   }

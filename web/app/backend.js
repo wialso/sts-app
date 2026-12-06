@@ -1,7 +1,7 @@
 // Backend UJI LOKAL (tanpa Firebase). Data disimpan di localStorage browser ini saja.
 // Saat build aplikasi, file ini diganti backend Firebase (src/backend-firebase.js).
 (function () {
-  var KEY = 'sts-mock-v1';
+  var KEY = 'sts-mock-v2';
   var mem = null;
   function seed() {
     var t = Date.now();
@@ -13,13 +13,24 @@
       },
       penjualan: {
         T10111: [
-          { id: 'STS10-00042901', label: 'STS10-00042901', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'SV0220iS7-4 NO', deskripsi: '22 kW 30 HP 3 Phase 380V~480V Built-in DBU', qty: 1, hargaSatuan: 35000000, serials: ['550F1152A73'] },
-          { id: 'STS10-00042902', label: 'STS10-00042902', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'MCRF 3.6kW 20 OHM J', deskripsi: '3600 Watt 20 Ohm 18.5 ~ 22 kW 25 ~ 30 HP', qty: 1, hargaSatuan: 7750000, serials: [] },
-          { id: 'STS10-00042651', label: 'STS10-00042651', invoice: 'STS10-0004265', tanggal: '2026-11-20', noPo: 'PONB000130', tipe: 'LSLV0015G100C-4EONN', deskripsi: '1.5 kW 2 HP 3 Phase 380V~460V Built-in Potensio Meter & Dynamic Braking Unit', qty: 2, hargaSatuan: 5200000, serials: ['55026609107', '55026609108'] },
+          { id: 'STS10-00042901', label: 'STS10-00042901', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'SV0220iS7-4 NO', deskripsi: '22 kW 30 HP 3 Phase 380V~480V Built-in DBU', qty: 1, serials: ['550F1152A73'] },
+          { id: 'STS10-00042902', label: 'STS10-00042902', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'MCRF 3.6kW 20 OHM J', deskripsi: '3600 Watt 20 Ohm 18.5 ~ 22 kW 25 ~ 30 HP', qty: 1, serials: [] },
+          { id: 'STS10-00042651', label: 'STS10-00042651', invoice: 'STS10-0004265', tanggal: '2026-11-20', noPo: 'PONB000130', tipe: 'LSLV0015G100C-4EONN', deskripsi: '1.5 kW 2 HP 3 Phase 380V~460V Built-in Potensio Meter & Dynamic Braking Unit', qty: 2, serials: ['55026609107', '55026609108'] },
         ],
       },
       akses: [], perbaikan: [], penawaran: [],
-      produk: ['LSLV0004M100-1EOFNS', 'LSLV0008M100-1EOFNS', 'LSLV0015M100-1EOFNS', 'SV0055iS7-4', 'SV0110iS7-4', 'SV0220iS7-4'],
+      // contoh sebagian tipe dari sheet UNIT LS
+      produk: ["APC-PN05CS", "APC-PN20ES", "APCF-PF20NB", "APCS-CN101A", "APCS-EN05AS", "APCS-EN05DS1", "APCS-PN20LSC", "APM-FE09GEK", "APM-FE09GMK", "APM-FE13GEK2", "APM-FEP13GMK", "APM-FF75GEK", "APM-FFP12MMK2", "APM-FFP20MMK2", "APM-FFP75DMK2", "APM-FGP30MEK", "APMC-FCL03DYK", "C40HF-10PB-1", "C40HF-30PB-XGP1", "iS7 16BIT BINARY XB-S7M1", "iS7 24V ENCORDER, XK-S7M1", "iS7 CANOpen", "iS7 CC-LINK", "iS7 DEVICENET", "iS7 DRIVE COPY UNIT UX-S7M1", "iXP2-1200A-EX", "iXP2-1500A", "iXP2H-0704D10", "L7CA004U", "LSLV0004M100-1EOFNA", "LSLV0004M100-1EOFNS", "LSLV0008M100-1EOFNA", "LSLV0008M100-1EOFNS", "LSLV0015M100-1EOFNA", "LSLV0015M100-1EOFNS", "LSLV0015S100-4EXFNS", "LSLV0055S100-4EXFNS", "LSLV0075H100-4COFN", "LSLV0110H100-2CONN(NEW)", "LSLV0110S100-2EONNM", "LSLV0550H100-4COND", "LSLV1850H100-4COFD", "LSLV2200H100-4COFD", "PCB ASS`Y,CONTROL,SV-IS7", "R32C-NS5A-40P", "SI 240R", "SI 4630NF", "SI 550 (Mixing)", "SOFT STARTER,SSCi-140-V6-C2,140A", "SOFT STARTER,SSMi-1250B-V5-C1-H,1250A", "SV0075iS7-2 NO", "SV0220iS7-4 NO", "SV1320iP5A-4OL", "SV1600IS7-4SODT (SAFETY)", "XBC-DP60SU", "XBC-DR14E", "XBF-TC04RT", "XBL-RMEA", "XGB-M08A", "XGF-AD8A", "XGF-PN8B", "XGQ-TR8A"],
+      katalog: [
+        { id: 'k1', judul: 'Katalog Factory Automation', kategori: 'Katalog', jenis: 'Katalog', deskripsi: 'PLC, HMI, servo, dan perangkat otomasi LS Electric', link: 'https://example.com/katalog-fa.pdf', urut: 1 },
+        { id: 'k2', judul: 'User manual LSLV-M100', kategori: 'Inverter', jenis: 'User manual', deskripsi: 'Inverter 1 fasa 200 V, 0,1–2,2 kW', link: 'https://example.com/m100.pdf', urut: 2 },
+        { id: 'k3', judul: 'User manual SV-iS7', kategori: 'Inverter', jenis: 'User manual', deskripsi: 'Inverter 400 V', link: 'https://example.com/is7.pdf', urut: 3 },
+        { id: 'k4', judul: 'User manual L7C', kategori: 'Servo', jenis: 'User manual', link: 'https://example.com/l7c.pdf', urut: 4 },
+      ],
+      promo: [
+        { id: 'p1', judul: 'Pelatihan setting inverter LS', isi: 'Pelatihan dasar parameter dan wiring inverter M100 dan iS7 di kantor STS Surabaya.\nKuota 20 peserta.', mulai: '2026-12-01', sampai: '2026-12-31', tempat: 'STS Surabaya', link: 'https://example.com/pelatihan' },
+        { id: 'p2', judul: 'Acara yang sudah lewat', isi: 'Tidak tampil karena tanggal sudah lewat.', mulai: '2026-01-01', sampai: '2026-01-31' },
+      ],
       t: t,
     };
   }
@@ -78,6 +89,8 @@
     },
     penjualan: function (cid) { return wait((load().penjualan[cid] || []).map(clone)); },
     produk: function () { return wait(load().produk.slice()); },
+    katalog: function () { return wait(JSON.parse(JSON.stringify(load().katalog || []))); },
+    promo: function () { return wait(JSON.parse(JSON.stringify(load().promo || []))); },
     buatPerbaikan: function (data) {
       var d = load(), u = cur();
       d.perbaikan.push(Object.assign({}, data, { id: data.no, uid: u.uid, email: u.email, status: 'Diajukan', dibuat: Date.now(), diubah: Date.now() }));
@@ -89,17 +102,22 @@
     },
     buatPenawaran: function (data) {
       var d = load(), u = cur();
-      d.penawaran.push(Object.assign({}, data, { id: data.no, uid: u.uid, email: u.email, status: 'Diajukan', dibuat: Date.now(), diubah: Date.now() }));
+      var id = u.uid + '_' + data.slot;
+      if (!(data.slot >= 1 && data.slot <= 10) || d.penawaran.some(function (x) { return x.id === id; })) return fail('Akses ditolak.');
+      d.penawaran.push(Object.assign({}, data, { id: id, uid: u.uid, email: u.email, status: 'Diajukan', dibuat: Date.now(), diubah: Date.now() }));
       save(); return wait(data.no);
     },
     penawaranSaya: function () {
       var d = load();
       return wait(d.penawaran.filter(function (x) { return x.uid === d.sesi; }).map(clone).sort(function (a, b) { return b.dibuat - a.dibuat; }));
     },
-    jawabPenawaran: function (no, status) {
+    jawabPenawaran: function (id, status) {
       var d = load();
-      d.penawaran.forEach(function (x) { if (x.no === no) { x.status = status; x.dijawab = Date.now(); x.diubah = Date.now(); } });
+      d.penawaran.forEach(function (x) { if (x.id === id) { x.status = status; x.dijawab = Date.now(); x.diubah = Date.now(); } });
       save(); return wait();
+    },
+    hapusPenawaran: function (id) {
+      var d = load(); d.penawaran = d.penawaran.filter(function (x) { return x.id !== id; }); save(); return wait();
     },
     hapusAkun: function (pass) {
       var d = load(), u = cur();

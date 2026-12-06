@@ -2,17 +2,20 @@
  * Sinkron sheet "PJ LS" (spreadsheet PENJUALAN) ke Firestore aplikasi STS Surabaya.
  *
  * - Hanya MEMBACA sheet. Tidak mengubah isi sheet maupun AppSheet.
- * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama), customerIds/{ID} (penanda) dan customers/{ID}/penjualan/{LABEL}.
- * - Yang dikirim hanya: invoice, tanggal, No PO, kode & nama barang, deskripsi, jumlah,
- *   harga satuan (HS, sebelum PPN), serial number. Kolom internal (marketing, komisi, poin,
+ * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama), customerIds/{ID} (penanda), customers/{ID}/penjualan/{LABEL},
+ *   hargaJual/{LABEL} (harga satuan, hanya bisa dibaca staf STS) dan produk/daftar (tipe unit dari sheet UNIT LS).
+ * - Yang dikirim untuk pelanggan hanya: invoice, tanggal, No PO, kode & nama barang, deskripsi, jumlah,
+ *   serial number. Harga satuan (HS, sebelum PPN) dipisah ke hargaJual. Kolom internal (marketing, komisi, poin,
  *   status bayar, subtotal, PPN, dll.) TIDAK dikirim.
+ * - Daftar unit: sheet UNIT LS, kolom TYPE_UNIT dengan STATUS_UNIT = Yes. PL_UNIT (price list) TIDAK dikirim.
  * - Baris retur (TGL RETUR atau RETUR terisi) tidak dikirim, dan dihapus bila sebelumnya sudah terkirim.
  * - Hanya baris baru/berubah yang dikirim (hemat kuota Firestore).
  *
  * Fungsi yang dijalankan dari editor:
  *   cekData()        uji baca sheet, TIDAK menulis apa pun (lihat hasilnya di Log eksekusi)
  *   tesKoneksi()     uji akses ke Firestore (menulis lalu menghapus 1 dokumen uji)
- *   sinkronSekarang() kirim data
+ *   sinkronSekarang() kirim data penjualan + daftar unit
+ *   sinkronProduk()  kirim daftar unit saja
  *   pasangJadwal()   sinkron otomatis tiap 1 jam
  *   hapusJadwal()    matikan sinkron otomatis
  *   resetStatus()    lupakan status sinkron, kirim ulang semua baris pada sinkron berikutnya
@@ -20,6 +23,7 @@
 
 var PROJECT_ID = 'sts-app-695b6';
 var NAMA_SHEET = 'PJ LS';
+var NAMA_SHEET_UNIT = 'UNIT LS';
 
 // Judul kolom di baris 1 (huruf besar/kecil dan spasi di tepi diabaikan)
 var KOLOM = {
@@ -46,6 +50,7 @@ var DOCROOT = 'projects/' + PROJECT_ID + '/databases/(default)/documents';
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('STS App')
     .addItem('Sinkron ke aplikasi sekarang', 'sinkronSekarang')
+    .addItem('Sinkron daftar unit saja', 'sinkronProduk')
     .addToUi();
 }
 
@@ -89,9 +94,9 @@ function parseBaris_(rows, idx, tz) {
         tipe: teks_(r[idx.tipe]),
         deskripsi: teks_(r[idx.deskripsi]),
         qty: angka_(r[idx.qty]),
-        hargaSatuan: angka_(r[idx.harga]),
         serials: serials_(r[idx.serial]),
       },
+      harga: angka_(r[idx.harga]),
     };
     var nama = teks_(r[idx.nama]);
     if (nama) cust[cid] = nama; // baris terbawah (terbaru) menang
@@ -175,7 +180,42 @@ function cekData() {
   var d = bacaSheet_(), ids = Object.keys(d.jual);
   Logger.log('Baris penjualan siap kirim: ' + ids.length + ', customer: ' + Object.keys(d.cust).length);
   Logger.log('Dilewati: ' + JSON.stringify(d.lewat));
-  ids.slice(-3).forEach(function (id) { Logger.log(d.jual[id].cid + ' / ' + id + ' -> ' + JSON.stringify(d.jual[id].data)); });
+  ids.slice(-3).forEach(function (id) { Logger.log(d.jual[id].cid + ' / ' + id + ' -> ' + JSON.stringify(d.jual[id].data) + ' HS ' + d.jual[id].harga); });
+  var u = bacaUnit_();
+  Logger.log('Unit (STATUS_UNIT Yes): ' + u.tipe.length + ', dilewati: ' + JSON.stringify(u.lewat) + ', contoh: ' + u.tipe.slice(0, 5).join(' | '));
+}
+
+// ---------------------------------------------------------------- daftar unit (sheet UNIT LS)
+function bacaUnit_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(NAMA_SHEET_UNIT);
+  if (!sh) throw new Error('Sheet "' + NAMA_SHEET_UNIT + '" tidak ditemukan.');
+  var values = sh.getDataRange().getValues();
+  var head = values[0].map(function (h) { return String(h).trim().toUpperCase(); });
+  var iT = head.indexOf('TYPE_UNIT'), iS = head.indexOf('STATUS_UNIT');
+  if (iT < 0 || iS < 0) throw new Error('Kolom TYPE_UNIT / STATUS_UNIT tidak ditemukan di baris 1 sheet ' + NAMA_SHEET_UNIT + '.');
+  return parseUnit_(values.slice(1), iT, iS);
+}
+/** Ambil TYPE_UNIT yang STATUS_UNIT = Yes, tanpa duplikat, urut abjad. */
+function parseUnit_(rows, iT, iS) {
+  var seen = {}, out = [], lewat = { kosong: 0, tidakAktif: 0, dobel: 0 };
+  rows.forEach(function (r) {
+    var t = teks_(r[iT]);
+    if (!t) { lewat.kosong++; return; }
+    if (teks_(r[iS]).toUpperCase() !== 'YES') { lewat.tidakAktif++; return; }
+    var k = t.toUpperCase();
+    if (seen[k]) { lewat.dobel++; return; }
+    seen[k] = 1; out.push(t);
+  });
+  out.sort(function (a, b) { return a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true }); });
+  return { tipe: out, lewat: lewat };
+}
+/** Satu dokumen produk/daftar berisi array tipe: aplikasi cukup 1 kali baca. Dikirim hanya bila berubah. */
+function sinkronProduk() {
+  var u = bacaUnit_(), p = PropertiesService.getScriptProperties(), h = hash_(u.tipe);
+  if (p.getProperty('produk_hash') === h) { Logger.log('Daftar unit tidak berubah (' + u.tipe.length + ' tipe).'); return; }
+  commit_([{ update: { name: DOCROOT + '/produk/daftar', fields: fields_({ tipe: u.tipe, jumlah: u.tipe.length, diubah: new Date().toISOString() }) } }]);
+  p.setProperty('produk_hash', h);
+  Logger.log('Daftar unit dikirim: ' + u.tipe.length + ' tipe. Dilewati: ' + JSON.stringify(u.lewat));
 }
 
 function tesKoneksi() {
@@ -209,18 +249,22 @@ function sinkronSekarang() {
         var old = st[key];
         if (old && old.split('|')[1] !== j.cid) writes.push({ delete: DOCROOT + '/customers/' + old.split('|')[1] + '/penjualan/' + id });
         writes.push({ update: { name: DOCROOT + '/customers/' + j.cid + '/penjualan/' + id, fields: fields_(j.data) } });
+        // harga terpisah, hanya staf STS yang boleh membaca
+        writes.push({ update: { name: DOCROOT + '/hargaJual/' + id, fields: fields_({ customerId: j.cid, invoice: j.data.invoice, tipe: j.data.tipe, qty: j.data.qty, hargaSatuan: j.harga }) } });
         n.tulis++;
       }
     });
     Object.keys(st).forEach(function (key) {
       if (key.indexOf('P:') === 0 && !baru[key]) {
         writes.push({ delete: DOCROOT + '/customers/' + st[key].split('|')[1] + '/penjualan/' + key.slice(2) });
+        writes.push({ delete: DOCROOT + '/hargaJual/' + key.slice(2) });
         n.hapus++;
       }
     });
     if (writes.length > 18000) throw new Error('Terlalu banyak perubahan (' + writes.length + ') untuk kuota harian. Hubungi pengembang.');
     commit_(writes);
     simpanStatus_(baru);
+    try { sinkronProduk(); } catch (e) { Logger.log('Daftar unit dilewati: ' + e.message); }
     Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + '. Dilewati: ' + JSON.stringify(d.lewat));
   } finally {
     lock.releaseLock();

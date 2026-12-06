@@ -53,11 +53,14 @@ Staf lain (`sales`, `repair`) nanti ditambahkan dari halaman admin.
 |---|---|---|
 | `users/{uid}` | Profil pelanggan | Pelanggan |
 | `customers/{idCustomer}` | `nama`, `ownerUid`, `ownerEmail`, `members[]` | `nama` dari Apps Script; pelanggan hanya klaim pertama |
-| `customers/{id}/penjualan/{LABEL}` | `invoice`, `tanggal` (YYYY-MM-DD), `noPo`, `kodeBarang`, `tipe`, `deskripsi`, `qty`, `hargaSatuan` (sebelum PPN), `serials[]` | Apps Script dari sheet PJ LS |
+| `customers/{id}/penjualan/{LABEL}` | `invoice`, `tanggal` (YYYY-MM-DD), `noPo`, `kodeBarang`, `tipe`, `deskripsi`, `qty`, `serials[]` (tanpa harga) | Apps Script dari sheet PJ LS |
+| `hargaJual/{LABEL}` | `customerId`, `invoice`, `tipe`, `qty`, `hargaSatuan` (sebelum PPN). Hanya pemilik dan sales yang bisa membaca | Apps Script |
 | `accessRequests/{id}_{uid}` | Permintaan email tambahan ke ID customer | Pelanggan; disetujui pemilik |
 | `perbaikan/{SRV-…}` | Request perbaikan, `status`, `catatan`, `riwayat[]` | Pelanggan buat; repair/pemilik ubah |
-| `penawaran/{RFQ-…}` | `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status` | Pelanggan buat; sales/pemilik isi harga |
-| `produk/{x}` | `tipe`, `aktif` (dropdown penawaran) | Pemilik |
+| `penawaran/{uid}_{slot}` | `no` (RFQ-…), `slot` 1–10, `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status`. Maksimal 10 per akun; pelanggan boleh hapus permanen | Pelanggan buat; sales/pemilik isi harga |
+| `produk/daftar` | `tipe[]`, `jumlah` (pencarian tipe di penawaran) | Apps Script dari sheet UNIT LS (STATUS_UNIT = Yes) |
+| `katalog/{x}` | `judul`, `kategori` (mis. Inverter, Servo, PLC), `jenis` (Katalog / User manual), `deskripsi`, `link` (URL PDF atau Google Drive), `gambar` (URL, boleh kosong), `urut` (angka), `aktif` (boolean, false = disembunyikan) | Pemilik (sementara lewat Firebase Console) |
+| `promo/{x}` | `judul`, `jenis` (Event / Promo), `isi`, `mulai` dan `sampai` (YYYY-MM-DD), `tempat`, `link`, `gambar`, `aktif`. Lewat tanggal `sampai` otomatis tidak tampil | Pemilik (sementara lewat Firebase Console) |
 | `staff/{uid}` | `role`: `pemilik` / `sales` / `repair` | Pemilik |
 
 
@@ -68,4 +71,13 @@ yang harus menjadi anggota proyek Firebase (role Editor). Skrip membaca sheet `P
 melewati baris retur, membuang akhiran `_tanggal` di serial number, lalu menulis hanya baris yang berubah.
 Kolom internal (marketing, komisi, poin, status bayar, subtotal, PPN) tidak dikirim.
 
-Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.
+Harga satuan (HS) ditulis terpisah ke `hargaJual` agar tidak bisa dibaca akun pelanggan.
+
+Daftar unit untuk penawaran dibaca dari sheet `UNIT LS` (kolom `TYPE_UNIT`, hanya `STATUS_UNIT` = Yes; `PL_UNIT` tidak dikirim)
+dan disimpan sebagai satu dokumen `produk/daftar`, ikut terkirim saat `sinkronSekarang` bila berubah.
+
+Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `sinkronProduk` (daftar unit saja), `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.
+
+## Mengisi katalog dan event/promo (sebelum ada halaman admin)
+Firebase Console > Firestore Database > **Start collection** `katalog` (atau `promo`) > Document ID **Auto-ID** > isi field sesuai tabel
+di atas (semua tipe string, kecuali `urut` number dan `aktif` boolean) > Save. Perubahan langsung tampil di aplikasi.
