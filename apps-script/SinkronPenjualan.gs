@@ -1,0 +1,234 @@
+/**
+ * Sinkron sheet "PJ LS" (spreadsheet PENJUALAN) ke Firestore aplikasi STS Surabaya.
+ *
+ * - Hanya MEMBACA sheet. Tidak mengubah isi sheet maupun AppSheet.
+ * - Menulis ke Firestore: customers/{ID CUSTOMER} (nama) dan customers/{ID}/penjualan/{LABEL}.
+ * - Yang dikirim hanya: invoice, tanggal, No PO, kode & nama barang, deskripsi, jumlah,
+ *   harga satuan (HS, sebelum PPN), serial number. Kolom internal (marketing, komisi, poin,
+ *   status bayar, subtotal, PPN, dll.) TIDAK dikirim.
+ * - Baris retur (TGL RETUR atau RETUR terisi) tidak dikirim, dan dihapus bila sebelumnya sudah terkirim.
+ * - Hanya baris baru/berubah yang dikirim (hemat kuota Firestore).
+ *
+ * Fungsi yang dijalankan dari editor:
+ *   cekData()        uji baca sheet, TIDAK menulis apa pun (lihat hasilnya di Log eksekusi)
+ *   tesKoneksi()     uji akses ke Firestore (menulis lalu menghapus 1 dokumen uji)
+ *   sinkronSekarang() kirim data
+ *   pasangJadwal()   sinkron otomatis tiap 1 jam
+ *   hapusJadwal()    matikan sinkron otomatis
+ *   resetStatus()    lupakan status sinkron, kirim ulang semua baris pada sinkron berikutnya
+ */
+
+var PROJECT_ID = 'sts-app-695b6';
+var NAMA_SHEET = 'PJ LS';
+
+// Judul kolom di baris 1 (huruf besar/kecil dan spasi di tepi diabaikan)
+var KOLOM = {
+  label: 'LABEL',
+  invoice: 'NO INV',
+  tanggal: 'TANGGAL INV',
+  customer: 'ID CUSTOMER',
+  nama: 'NAMA CUSTOMER',
+  noPo: 'NO PO',
+  kodeBarang: 'KODE BARANG',
+  tipe: 'NAMA BARANG',
+  qty: 'JUMLAH',
+  tglRetur: 'TGL RETUR',
+  retur: 'RETUR',
+  harga: 'HS',
+  deskripsi: 'KURS DOLLAR', // kolom AM: judulnya KURS DOLLAR tetapi berisi deskripsi barang
+  serial: 'SERIAL NUMBER',
+};
+
+var BASE = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents';
+var DOCROOT = 'projects/' + PROJECT_ID + '/databases/(default)/documents';
+
+// ---------------------------------------------------------------- menu di spreadsheet
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('STS App')
+    .addItem('Sinkron ke aplikasi sekarang', 'sinkronSekarang')
+    .addToUi();
+}
+
+// ---------------------------------------------------------------- baca sheet
+function bacaSheet_() {
+  var sh = SpreadsheetApp.getActive().getSheetByName(NAMA_SHEET);
+  if (!sh) throw new Error('Sheet "' + NAMA_SHEET + '" tidak ditemukan.');
+  var tz = SpreadsheetApp.getActive().getSpreadsheetTimeZone();
+  var values = sh.getDataRange().getValues();
+  var head = values[0].map(function (h) { return String(h).trim().toUpperCase(); });
+  var idx = {};
+  Object.keys(KOLOM).forEach(function (k) {
+    var i = head.indexOf(KOLOM[k].toUpperCase());
+    if (i < 0) throw new Error('Kolom "' + KOLOM[k] + '" tidak ditemukan di baris 1 sheet ' + NAMA_SHEET + '.');
+    idx[k] = i;
+  });
+  return parseBaris_(values.slice(1), idx, tz);
+}
+
+/** Mengubah baris sheet menjadi data penjualan dan customer. Dipisah agar bisa diuji. */
+function parseBaris_(rows, idx, tz) {
+  var jual = {}, cust = {}, lewat = { kosong: 0, retur: 0, tanpaCustomer: 0, tanggal: 0, dobel: 0 };
+  rows.forEach(function (r) {
+    var label = teks_(r[idx.label]);
+    if (!label) { lewat.kosong++; return; }
+    if (teks_(r[idx.tglRetur]) || teks_(r[idx.retur])) { lewat.retur++; return; }
+    var cid = idCustomer_(r[idx.customer]);
+    if (!cid) { lewat.tanpaCustomer++; return; }
+    var tgl = tanggal_(r[idx.tanggal], tz);
+    if (!tgl) lewat.tanggal++;
+    var id = label.replace(/\//g, '_');
+    if (jual[id]) lewat.dobel++;
+    jual[id] = {
+      cid: cid,
+      data: {
+        label: label,
+        invoice: teks_(r[idx.invoice]),
+        tanggal: tgl,
+        noPo: teks_(r[idx.noPo]),
+        kodeBarang: teks_(r[idx.kodeBarang]),
+        tipe: teks_(r[idx.tipe]),
+        deskripsi: teks_(r[idx.deskripsi]),
+        qty: angka_(r[idx.qty]),
+        hargaSatuan: angka_(r[idx.harga]),
+        serials: serials_(r[idx.serial]),
+      },
+    };
+    var nama = teks_(r[idx.nama]);
+    if (nama) cust[cid] = nama; // baris terbawah (terbaru) menang
+  });
+  return { jual: jual, cust: cust, lewat: lewat };
+}
+
+function teks_(v) { return v == null ? '' : String(v).replace(/\s+/g, ' ').trim(); }
+function angka_(v) {
+  if (typeof v === 'number') return v;
+  var s = teks_(v).replace(/[^0-9,.-]/g, '');
+  if (!s) return null;
+  if (/,\d{1,2}$/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); else s = s.replace(/[.,](?=\d{3}\b)/g, '');
+  var n = Number(s);
+  return isFinite(n) ? n : null;
+}
+function idCustomer_(v) { return teks_(v).toUpperCase().replace(/\s+/g, '').replace(/\//g, '_'); }
+function pad_(n) { return (n < 10 ? '0' : '') + n; }
+function tanggal_(v, tz) {
+  if (v instanceof Date && !isNaN(v)) return tz ? Utilities.formatDate(v, tz, 'yyyy-MM-dd') : v.getFullYear() + '-' + pad_(v.getMonth() + 1) + '-' + pad_(v.getDate());
+  var s = teks_(v), m;
+  if ((m = /^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/.exec(s))) return m[3] + '-' + pad_(+m[2]) + '-' + pad_(+m[1]); // hari/bulan/tahun
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(s))) return m[1] + '-' + pad_(+m[2]) + '-' + pad_(+m[3]);
+  return '';
+}
+/** "50026705DA2_18112026 , G10125_20112026" -> ["50026705DA2", "G10125"]. Akhiran _tanggal masuk gudang dibuang. */
+function serials_(v) {
+  var out = [];
+  String(v == null ? '' : v).split(/[,;\s]+/).forEach(function (p) {
+    var s = p.trim().toUpperCase().replace(/_\d{5,8}$/, '').replace(/^[^A-Z0-9]+|[^A-Z0-9]+$/g, '');
+    if (s && out.indexOf(s) < 0) out.push(s);
+  });
+  return out;
+}
+
+// ---------------------------------------------------------------- Firestore REST
+function nilai_(v) {
+  if (v === null || v === undefined || v === '') return { nullValue: null };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(nilai_) } };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  return { stringValue: String(v) };
+}
+function fields_(o) { var f = {}; Object.keys(o).forEach(function (k) { f[k] = nilai_(o[k]); }); return f; }
+function minta_(method, url, body) {
+  var res = UrlFetchApp.fetch(url, {
+    method: method,
+    contentType: 'application/json',
+    payload: body ? JSON.stringify(body) : undefined,
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Goog-User-Project': PROJECT_ID },
+    muteHttpExceptions: true,
+  });
+  var code = res.getResponseCode();
+  if (code >= 300) throw new Error('Firestore ' + code + ': ' + res.getContentText().slice(0, 500));
+  return res.getContentText() ? JSON.parse(res.getContentText()) : {};
+}
+function commit_(writes) {
+  for (var i = 0; i < writes.length; i += 400) minta_('post', BASE + ':commit', { writes: writes.slice(i, i + 400) });
+}
+
+// ---------------------------------------------------------------- status sinkron (disimpan di Script Properties)
+function hash_(o) {
+  return Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, JSON.stringify(o))).slice(0, 12);
+}
+function muatStatus_() {
+  var p = PropertiesService.getScriptProperties(), n = Number(p.getProperty('st_n') || 0), s = '';
+  for (var i = 0; i < n; i++) s += p.getProperty('st_' + i) || '';
+  try { return s ? JSON.parse(s) : {}; } catch (e) { return {}; }
+}
+function simpanStatus_(st) {
+  var p = PropertiesService.getScriptProperties(), s = JSON.stringify(st), n = Number(p.getProperty('st_n') || 0), all = {}, k = 0;
+  for (var i = 0; i < s.length; i += 8000) all['st_' + (k++)] = s.slice(i, i + 8000);
+  all.st_n = String(k);
+  for (var j = k; j < n; j++) p.deleteProperty('st_' + j);
+  p.setProperties(all);
+}
+function resetStatus() { simpanStatus_({}); Logger.log('Status sinkron dikosongkan.'); }
+
+// ---------------------------------------------------------------- fungsi utama
+function cekData() {
+  var d = bacaSheet_(), ids = Object.keys(d.jual);
+  Logger.log('Baris penjualan siap kirim: ' + ids.length + ', customer: ' + Object.keys(d.cust).length);
+  Logger.log('Dilewati: ' + JSON.stringify(d.lewat));
+  ids.slice(-3).forEach(function (id) { Logger.log(d.jual[id].cid + ' / ' + id + ' -> ' + JSON.stringify(d.jual[id].data)); });
+}
+
+function tesKoneksi() {
+  var name = DOCROOT + '/settings/_tes_koneksi';
+  commit_([{ update: { name: name, fields: fields_({ dari: 'Apps Script', waktu: new Date().toISOString() }) } }]);
+  commit_([{ delete: name }]);
+  Logger.log('Koneksi ke Firestore ' + PROJECT_ID + ' berhasil.');
+}
+
+function sinkronSekarang() {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) { Logger.log('Sinkron lain sedang berjalan.'); return; }
+  try {
+    var d = bacaSheet_(), st = muatStatus_(), baru = {}, writes = [], n = { tulis: 0, hapus: 0, customer: 0 };
+    Object.keys(d.cust).forEach(function (cid) {
+      var key = 'C:' + cid, h = hash_(d.cust[cid]);
+      baru[key] = h;
+      if (st[key] !== h) {
+        // hanya field "nama" yang diubah; ownerUid/members pelanggan tidak tersentuh
+        writes.push({ update: { name: DOCROOT + '/customers/' + cid, fields: fields_({ nama: d.cust[cid] }) }, updateMask: { fieldPaths: ['nama'] } });
+        n.customer++;
+      }
+    });
+    Object.keys(d.jual).forEach(function (id) {
+      var j = d.jual[id], key = 'P:' + id, h = hash_(j) + '|' + j.cid;
+      baru[key] = h;
+      if (st[key] !== h) {
+        var old = st[key];
+        if (old && old.split('|')[1] !== j.cid) writes.push({ delete: DOCROOT + '/customers/' + old.split('|')[1] + '/penjualan/' + id });
+        writes.push({ update: { name: DOCROOT + '/customers/' + j.cid + '/penjualan/' + id, fields: fields_(j.data) } });
+        n.tulis++;
+      }
+    });
+    Object.keys(st).forEach(function (key) {
+      if (key.indexOf('P:') === 0 && !baru[key]) {
+        writes.push({ delete: DOCROOT + '/customers/' + st[key].split('|')[1] + '/penjualan/' + key.slice(2) });
+        n.hapus++;
+      }
+    });
+    if (writes.length > 18000) throw new Error('Terlalu banyak perubahan (' + writes.length + ') untuk kuota harian. Hubungi pengembang.');
+    commit_(writes);
+    simpanStatus_(baru);
+    Logger.log('Selesai. Penjualan dikirim: ' + n.tulis + ', dihapus: ' + n.hapus + ', customer diperbarui: ' + n.customer + '. Dilewati: ' + JSON.stringify(d.lewat));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function pasangJadwal() {
+  hapusJadwal();
+  ScriptApp.newTrigger('sinkronSekarang').timeBased().everyHours(1).create();
+  Logger.log('Sinkron otomatis tiap 1 jam aktif.');
+}
+function hapusJadwal() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'sinkronSekarang') ScriptApp.deleteTrigger(t); });
+}

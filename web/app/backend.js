@@ -8,14 +8,14 @@
     return {
       users: {}, sesi: null,
       customers: {
-        T1FJLDJSD: { nama: 'PT Contoh Mesin Jaya', ownerUid: null, members: [] },
-        T39DJFLSDL: { nama: 'CV Pompa Sentosa', ownerUid: 'lain', ownerEmail: 'pemilik@contoh.id', members: ['lain'] },
+        T10111: { nama: 'PT. CONTOH MESIN JAYA', ownerUid: null, members: [] },
+        DR0054: { nama: 'CV. POMPA SENTOSA', ownerUid: 'lain', ownerEmail: 'pemilik@contoh.id', members: ['lain'] },
       },
       penjualan: {
-        T1FJLDJSD: [
-          { id: 'p1', tipe: 'LSLV0008M100-1EOFNS', serial: '550LGFJLGD', tanggal: '2026-03-12', invoice: 'INV/2026/0312', garansiBulan: 12 },
-          { id: 'p2', tipe: 'LSLV0008M100-1EOFNS', serial: '644JLDJFLSDL', tanggal: '2026-03-12', invoice: 'INV/2026/0312', garansiBulan: 12 },
-          { id: 'p3', tipe: 'SV0055iS7-4', serial: 'FDLSFJLSF', tanggal: '2024-08-02', invoice: 'INV/2024/0802', garansiBulan: 12 },
+        T10111: [
+          { id: 'STS10-00042901', label: 'STS10-00042901', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'SV0220iS7-4 NO', deskripsi: '22 kW 30 HP 3 Phase 380V~480V Built-in DBU', qty: 1, hargaSatuan: 35000000, serials: ['550F1152A73'] },
+          { id: 'STS10-00042902', label: 'STS10-00042902', invoice: 'STS10-0004290', tanggal: '2026-12-03', noPo: '005/PO/XII/2026', tipe: 'MCRF 3.6kW 20 OHM J', deskripsi: '3600 Watt 20 Ohm 18.5 ~ 22 kW 25 ~ 30 HP', qty: 1, hargaSatuan: 7750000, serials: [] },
+          { id: 'STS10-00042651', label: 'STS10-00042651', invoice: 'STS10-0004265', tanggal: '2026-11-20', noPo: 'PONB000130', tipe: 'LSLV0015G100C-4EONN', deskripsi: '1.5 kW 2 HP 3 Phase 380V~460V Built-in Potensio Meter & Dynamic Braking Unit', qty: 2, hargaSatuan: 5200000, serials: ['55026609107', '55026609108'] },
         ],
       },
       akses: [], perbaikan: [], penawaran: [],

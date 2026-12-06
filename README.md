@@ -52,11 +52,20 @@ Staf lain (`sales`, `repair`) nanti ditambahkan dari halaman admin.
 | Koleksi | Isi | Ditulis oleh |
 |---|---|---|
 | `users/{uid}` | Profil pelanggan | Pelanggan |
-| `customers/{idCustomer}` | `nama`, `ownerUid`, `ownerEmail`, `members[]` | Pemilik; pelanggan hanya klaim pertama |
-| `customers/{id}/penjualan/{x}` | `tipe`, `serial`, `tanggal` (YYYY-MM-DD), `invoice`, `garansiBulan` | Pemilik (impor CSV) |
+| `customers/{idCustomer}` | `nama`, `ownerUid`, `ownerEmail`, `members[]` | `nama` dari Apps Script; pelanggan hanya klaim pertama |
+| `customers/{id}/penjualan/{LABEL}` | `invoice`, `tanggal` (YYYY-MM-DD), `noPo`, `kodeBarang`, `tipe`, `deskripsi`, `qty`, `hargaSatuan` (sebelum PPN), `serials[]` | Apps Script dari sheet PJ LS |
 | `accessRequests/{id}_{uid}` | Permintaan email tambahan ke ID customer | Pelanggan; disetujui pemilik |
 | `perbaikan/{SRV-…}` | Request perbaikan, `status`, `catatan`, `riwayat[]` | Pelanggan buat; repair/pemilik ubah |
 | `penawaran/{RFQ-…}` | `items[{tipe,qty,lainnya,harga,ket}]`, `ppnPersen`, `berlaku`, `syarat`, `status` | Pelanggan buat; sales/pemilik isi harga |
 | `produk/{x}` | `tipe`, `aktif` (dropdown penawaran) | Pemilik |
 | `staff/{uid}` | `role`: `pemilik` / `sales` / `repair` | Pemilik |
 
+
+## Sinkron penjualan dari Google Sheet
+
+`apps-script/SinkronPenjualan.gs` dipasang di spreadsheet PENJUALAN (Ekstensi > Apps Script) dengan akun pemilik sheet,
+yang harus menjadi anggota proyek Firebase (role Editor). Skrip membaca sheet `PJ LS` berdasarkan judul kolom,
+melewati baris retur, membuang akhiran `_tanggal` di serial number, lalu menulis hanya baris yang berubah.
+Kolom internal (marketing, komisi, poin, status bayar, subtotal, PPN) tidak dikirim.
+
+Fungsi: `cekData` (uji baca, tanpa menulis), `tesKoneksi`, `sinkronSekarang`, `pasangJadwal` (tiap jam), `hapusJadwal`, `resetStatus`.

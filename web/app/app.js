@@ -43,13 +43,6 @@
   }
   function busy(form, on) { $$('button,input,select,textarea', form).forEach(function (el) { el.disabled = on; }); }
   function errBox(form, msg) { var e = $('.err', form); if (e) { e.textContent = msg || ''; e.hidden = !msg; } }
-  function garansi(p) {
-    if (!p.tanggal || !p.garansiBulan) return { cls: 'c-mut', txt: 'Garansi: tidak ada data' };
-    var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(p.tanggal); if (!m) return { cls: 'c-mut', txt: 'Garansi: tidak ada data' };
-    var end = new Date(+m[1], +m[2] - 1 + Number(p.garansiBulan), +m[3]);
-    var now = new Date(); now.setHours(0, 0, 0, 0);
-    return end >= now ? { cls: 'c-ok', txt: 'Garansi aktif s.d. ' + tgl(end) } : { cls: 'c-no', txt: 'Garansi habis ' + tgl(end) };
-  }
   var ST_CLS = {
     'Diajukan': 'c-info', 'Diproses': 'c-wait', 'Menunggu unit': 'c-wait', 'Diperbaiki': 'c-wait', 'Selesai': 'c-ok', 'Dibatalkan': 'c-mut',
     'Penawaran dikirim': 'c-ok', 'Diterima': 'c-ok', 'Ditolak': 'c-no', 'Kedaluwarsa': 'c-mut', 'menunggu': 'c-wait', 'disetujui': 'c-ok', 'ditolak': 'c-no',
@@ -81,7 +74,7 @@
     view.innerHTML = '<h1>STS Surabaya</h1>' + who +
       '<nav class="tiles">' +
       '<a class="tile" href="simulasi.html">' + IC.sim + '<b>Simulasi</b><span>Simulator keypad inverter LS Electric</span></a>' +
-      '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Unit, serial number, dan status garansi</span></a>' +
+      '<a class="tile" href="#/riwayat">' + IC.riw + '<b>Riwayat pembelian</b><span>Invoice, unit, dan serial number</span></a>' +
       '<a class="tile" href="#/perbaikan">' + IC.rep + '<b>Request perbaikan</b><span>Ajukan dan pantau perbaikan unit</span></a>' +
       '<a class="tile" href="#/penawaran">' + IC.pen + '<b>Permintaan penawaran</b><span>Minta harga produk dan lihat penawaran</span></a>' +
       '</nav><p class="foot">Simulator dari STS Surabaya, bukan perangkat lunak resmi LS Electric.</p>';
@@ -169,16 +162,26 @@
       var pend = ak.filter(function (a) { return a.status !== 'disetujui'; });
       var h = '<h1>Riwayat pembelian</h1>';
       for (var i = 0; i < cs.length; i++) {
-        var c = cs[i], ps = await B.penjualan(c.id);
-        ps.sort(function (a, b) { return String(b.tanggal).localeCompare(String(a.tanggal)); });
-        h += '<h2>' + esc(c.nama || c.id) + ' <span class="mut small">(' + esc(c.id) + ')</span></h2>';
-        if (!ps.length) h += '<p class="mut">Belum ada data pembelian.</p>';
+        var c = cs[i], ps = await B.penjualan(c.id), inv = {}, order = [];
         ps.forEach(function (p) {
-          var g = garansi(p);
-          h += '<div class="card"><div class="hd"><h3>' + esc(p.tipe) + '</h3></div>' +
-            '<dl class="kv"><dt>Serial</dt><dd>' + esc(p.serial) + '</dd><dt>Tanggal beli</dt><dd>' + tgl(p.tanggal) + '</dd>' +
-            (p.invoice ? '<dt>Invoice</dt><dd>' + esc(p.invoice) + '</dd>' : '') + '</dl>' +
-            '<p style="margin:8px 0 0">' + chip('', g.txt).replace('c-mut', g.cls) + '</p></div>';
+          var k = p.invoice || p.label || p.id;
+          if (!inv[k]) { inv[k] = { invoice: p.invoice, tanggal: p.tanggal, noPo: p.noPo, items: [] }; order.push(k); }
+          inv[k].items.push(p);
+        });
+        order.sort(function (a, b) { return String(inv[b].tanggal).localeCompare(String(inv[a].tanggal)) || String(b).localeCompare(String(a)); });
+        h += '<h2>' + esc(c.nama || c.id) + ' <span class="mut small">(' + esc(c.id) + ')</span></h2>';
+        if (!order.length) h += '<p class="mut">Belum ada data pembelian.</p>';
+        order.forEach(function (k) {
+          var v = inv[k];
+          h += '<div class="card"><div class="hd"><h3>' + esc(v.invoice || '–') + '</h3><span class="mut small">' + tgl(v.tanggal) + '</span></div>' +
+            (v.noPo ? '<p class="mut small" style="margin:0">No. PO ' + esc(v.noPo) + '</p>' : '') +
+            v.items.map(function (p) {
+              var sr = (p.serials || (p.serial ? [p.serial] : [])).filter(Boolean);
+              return '<div class="li"><b>' + esc(p.tipe) + '</b>' + (p.deskripsi ? '<br><span class="mut small">' + esc(p.deskripsi) + '</span>' : '') +
+                '<dl class="kv"><dt>Jumlah</dt><dd>' + esc(p.qty == null ? '–' : p.qty) + '</dd>' +
+                (typeof p.hargaSatuan === 'number' ? '<dt>Harga satuan</dt><dd>' + rupiah(p.hargaSatuan) + ' <span class="mut small">(sebelum PPN)</span></dd>' : '') +
+                (sr.length ? '<dt>Serial</dt><dd>' + sr.map(esc).join('<br>') + '</dd>' : '') + '</dl></div>';
+            }).join('') + '</div>';
         });
       }
       if (pend.length) {
@@ -189,8 +192,8 @@
         });
       }
       h += '<h2>' + (cs.length ? 'Tambah ID Customer lain' : 'Hubungkan ID Customer') + '</h2>' +
-        (cs.length ? '' : '<p class="mut">Masukkan ID Customer yang diberikan STS Surabaya untuk menampilkan riwayat pembelian dan status garansi unit Anda.</p>') +
-        '<form id="f" novalidate><label>ID Customer<input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T1FJLDJSD"></label>' +
+        (cs.length ? '' : '<p class="mut">Masukkan ID Customer yang diberikan STS Surabaya untuk menampilkan riwayat pembelian Anda.</p>') +
+        '<form id="f" novalidate><label>ID Customer<input name="cid" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="40" placeholder="Contoh: T10111"></label>' +
         '<p class="err" hidden></p><button class="btn" type="submit">Hubungkan</button></form>';
       view.innerHTML = h;
       var f = $('#f');
@@ -228,7 +231,10 @@
     setTop('Request perbaikan baru', '#/perbaikan'); loading();
     try {
       var units = [], cs = await B.customersSaya();
-      for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) { units.push({ cid: cs[i].id, tipe: p.tipe, serial: p.serial }); });
+      for (var i = 0; i < cs.length; i++) (await B.penjualan(cs[i].id)).forEach(function (p) {
+        (p.serials || (p.serial ? [p.serial] : [])).forEach(function (sn) { if (sn) units.push({ cid: cs[i].id, tipe: p.tipe, serial: sn }); });
+      });
+      units.sort(function (a, b) { return a.tipe.localeCompare(b.tipe) || a.serial.localeCompare(b.serial); });
       var opt = units.map(function (u, i) { return '<option value="' + i + '">' + esc(u.tipe + ' · ' + u.serial) + '</option>'; }).join('');
       view.innerHTML = '<h1>Request perbaikan baru</h1><form id="f" novalidate>' +
         (units.length ? '<label>Unit<select name="unit"><option value="">Pilih dari riwayat pembelian…</option>' + opt + '<option value="x">Unit lain (isi sendiri)</option></select></label>' : '') +
