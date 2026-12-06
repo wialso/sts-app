@@ -182,18 +182,24 @@ function cekData() {
   Logger.log('Dilewati: ' + JSON.stringify(d.lewat));
   ids.slice(-3).forEach(function (id) { Logger.log(d.jual[id].cid + ' / ' + id + ' -> ' + JSON.stringify(d.jual[id].data) + ' HS ' + d.jual[id].harga); });
   var u = bacaUnit_();
-  Logger.log('Unit (STATUS_UNIT Yes): ' + u.tipe.length + ', dilewati: ' + JSON.stringify(u.lewat) + ', contoh: ' + u.tipe.slice(0, 5).join(' | '));
+  Logger.log('Sheet unit: "' + u.sheet + '". Unit (STATUS_UNIT Yes): ' + u.tipe.length + ', dilewati: ' + JSON.stringify(u.lewat) + ', contoh: ' + u.tipe.slice(0, 5).join(' | '));
 }
 
 // ---------------------------------------------------------------- daftar unit (sheet UNIT LS)
 function bacaUnit_() {
-  var sh = SpreadsheetApp.getActive().getSheetByName(NAMA_SHEET_UNIT);
-  if (!sh) throw new Error('Sheet "' + NAMA_SHEET_UNIT + '" tidak ditemukan.');
-  var values = sh.getDataRange().getValues();
-  var head = values[0].map(function (h) { return String(h).trim().toUpperCase(); });
-  var iT = head.indexOf('TYPE_UNIT'), iS = head.indexOf('STATUS_UNIT');
-  if (iT < 0 || iS < 0) throw new Error('Kolom TYPE_UNIT / STATUS_UNIT tidak ditemukan di baris 1 sheet ' + NAMA_SHEET_UNIT + '.');
-  return parseUnit_(values.slice(1), iT, iS);
+  // Cari sheet bernama UNIT LS; bila tidak ada, sheet mana pun yang baris 1-nya berisi TYPE_UNIT dan STATUS_UNIT
+  var ss = SpreadsheetApp.getActive(), sheets = [ss.getSheetByName(NAMA_SHEET_UNIT)].concat(ss.getSheets());
+  for (var i = 0; i < sheets.length; i++) {
+    var sh = sheets[i];
+    if (!sh || sh.getLastRow() < 2) continue;
+    var head = sh.getRange(1, 1, 1, sh.getLastColumn()).getValues()[0].map(function (h) { return String(h).trim().toUpperCase(); });
+    var iT = head.indexOf('TYPE_UNIT'), iS = head.indexOf('STATUS_UNIT');
+    if (iT < 0 || iS < 0) continue;
+    var u = parseUnit_(sh.getDataRange().getValues().slice(1), iT, iS);
+    u.sheet = sh.getName();
+    return u;
+  }
+  throw new Error('Sheet daftar unit tidak ditemukan: tidak ada sheet dengan kolom TYPE_UNIT dan STATUS_UNIT di baris 1.');
 }
 /** Ambil TYPE_UNIT yang STATUS_UNIT = Yes, tanpa duplikat, urut abjad. */
 function parseUnit_(rows, iT, iS) {
