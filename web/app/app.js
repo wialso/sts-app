@@ -143,7 +143,11 @@
 
   R.home = async function () {
     setTop('', null);
-    var st = USER && USER.emailVerified ? await staf().catch(function () { return null; }) : null;
+    var st = USER && USER.emailVerified ? await staf().catch(function () {
+      // peran staf belum terbaca (koneksi belum siap): tampilkan dulu, lalu muat ulang halaman utama sebentar lagi
+      setTimeout(function () { if (!location.hash.replace(/^#\/?/, '')) route(); }, 4000);
+      return null;
+    }) : null;
     var p = USER && USER.emailVerified ? await profil().catch(function () { return {}; }) : {};
     var nama = (p.nama || (USER ? USER.email.split('@')[0] : '')).split(' ')[0];
     function menu(href, ic, warna, label, extra) {

@@ -195,11 +195,19 @@ window.STS = {
     const u = auth.currentUser;
     if (!u) return null;
     if (STAF.uid !== u.uid) {
-      let role = null, kode = [];
-      try {
-        const s = await getDoc(doc(db, 'staff', u.uid));
-        if (s.exists()) { role = s.data().role || 'staf'; kode = Array.isArray(s.data().kode) ? s.data().kode : []; }
-      } catch (e) { role = null; }
+      // Baca peran staf. Saat aplikasi baru dibuka koneksi/token login kadang belum siap: coba ulang,
+      // dan bila tetap gagal lempar error TANPA menyimpan hasil, agar akun staf tidak dianggap pelanggan.
+      let s = null, err = null;
+      for (let i = 0; i < 4; i++) {
+        try { s = await getDoc(doc(db, 'staff', u.uid)); err = null; break; } catch (e) {
+          err = e;
+          if (i === 1) { try { await u.getIdToken(true); } catch (e2) { /* abaikan */ } }
+          await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+        }
+      }
+      if (err) throw err;
+      const role = s.exists() ? (s.data().role || 'staf') : null;
+      const kode = s.exists() && Array.isArray(s.data().kode) ? s.data().kode : [];
       STAF = { uid: u.uid, role, kode };
       SERIAL = null; // indeks serial tergantung cakupan akun
     }
