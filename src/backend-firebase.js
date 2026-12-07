@@ -8,7 +8,7 @@ import {
   sendPasswordResetEmail, signOut, reload, EmailAuthProvider, reauthenticateWithCredential, deleteUser,
 } from 'firebase/auth';
 import {
-  initializeFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
+  initializeFirestore, doc, getDoc, getDocFromServer, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where,
   serverTimestamp, limit, arrayUnion, arrayRemove,
 } from 'firebase/firestore';
 
@@ -45,12 +45,14 @@ function wrap(e) {
   return err;
 }
 async function run(fn) { try { return await fn(); } catch (e) { throw wrap(e); } }
-// Baca dokumen dengan coba ulang: saat aplikasi baru dibuka / baru login, koneksi dan token
-// kadang belum siap sehingga pembacaan pertama gagal. Gagal terus = lempar error (bukan dianggap kosong).
+// Baca dokumen LANGSUNG dari server dengan coba ulang. getDoc biasa, saat server belum terjangkau,
+// bisa mengembalikan salinan lokal yang hanya berisi tulisan yang belum terkirim (mis. token notifikasi),
+// sehingga profil tampak kosong. Saat aplikasi baru dibuka / baru login koneksi dan token kadang belum siap.
+// Gagal terus = lempar error (bukan dianggap kosong).
 async function getDocUlang(ref) {
   let err = null;
   for (let i = 0; i < 4; i++) {
-    try { return await getDoc(ref); } catch (e) {
+    try { return await getDocFromServer(ref); } catch (e) {
       err = e;
       if (i === 1 && auth.currentUser) { try { await auth.currentUser.getIdToken(true); } catch (e2) { /* abaikan */ } }
       await new Promise((r) => setTimeout(r, 700 * (i + 1)));
