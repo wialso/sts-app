@@ -3,6 +3,7 @@ name: Build Android
 on:
   push:
     branches: [main]
+    paths-ignore: ['media/**']
   workflow_dispatch:
 
 jobs:
