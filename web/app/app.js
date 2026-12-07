@@ -1384,8 +1384,11 @@
   R.akun = async function () {
     setTop('Akun', '#/'); loading();
     try {
-      var p = await profil();
-      view.innerHTML = '<h1>Akun</h1><p class="mut">' + esc(USER.email) + '</p><form id="f" novalidate>' +
+      PROFIL = null; // selalu baca ulang dari server di halaman ini
+      var p = await profil(), kosong = !p.nama && !p.perusahaan && !p.hp;
+      view.innerHTML = '<h1>Akun</h1><p class="mut">' + esc(USER.email) + '</p>' +
+        (kosong ? '<div class="note warn">Profil di server untuk akun ini kosong' + (p.email ? '' : ' (dokumen profil tidak ditemukan)') + '. ID akun: <b>' + esc(USER.uid) + '</b></div>' : '') +
+        '<form id="f" novalidate>' +
         '<label>Nama<input name="nama" maxlength="100" value="' + esc(p.nama) + '"></label>' +
         '<label>Perusahaan<input name="perusahaan" maxlength="120" value="' + esc(p.perusahaan) + '"></label>' +
         '<label>No. HP / WhatsApp<input name="hp" type="tel" maxlength="30" value="' + esc(p.hp) + '"></label>' +
@@ -1393,6 +1396,7 @@
         '<h2>Keamanan</h2><div class="row" style="flex-direction:column">' +
         '<button class="btn sec" id="pw" type="button">Kirim link ganti password ke email</button>' +
         '<button class="btn sec" id="out" type="button">Keluar</button></div>' +
+        '<p class="mut small" style="margin-top:14px">ID akun: ' + esc(USER.uid) + '</p>' +
         '<h2>Hapus akun</h2><p class="mut small">Akun dan profil Anda dihapus. Riwayat pembelian tetap tersimpan di STS Surabaya dan bisa dihubungkan lagi dengan akun baru.</p>' +
         '<form id="fd" novalidate><label>Password<input name="pass" type="password" autocomplete="current-password"></label><p class="err" hidden></p><button class="btn red" type="submit">Hapus akun saya</button></form>';
       var f = $('#f');
