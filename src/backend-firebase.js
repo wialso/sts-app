@@ -45,6 +45,19 @@ function wrap(e) {
   return err;
 }
 async function run(fn) { try { return await fn(); } catch (e) { throw wrap(e); } }
+// Baca dokumen dengan coba ulang: saat aplikasi baru dibuka / baru login, koneksi dan token
+// kadang belum siap sehingga pembacaan pertama gagal. Gagal terus = lempar error (bukan dianggap kosong).
+async function getDocUlang(ref) {
+  let err = null;
+  for (let i = 0; i < 4; i++) {
+    try { return await getDoc(ref); } catch (e) {
+      err = e;
+      if (i === 1 && auth.currentUser) { try { await auth.currentUser.getIdToken(true); } catch (e2) { /* abaikan */ } }
+      await new Promise((r) => setTimeout(r, 700 * (i + 1)));
+    }
+  }
+  throw err;
+}
 
 function userInfo(u) { return u ? { uid: u.uid, email: u.email, emailVerified: u.emailVerified } : null; }
 function toDate(v) { return v && typeof v.toDate === 'function' ? v.toDate() : (v ? new Date(v) : null); }
@@ -101,7 +114,7 @@ window.STS = {
   }),
 
   profil: () => run(async () => {
-    const s = await getDoc(doc(db, 'users', auth.currentUser.uid));
+    const s = await getDocUlang(doc(db, 'users', auth.currentUser.uid));
     return s.exists() ? s.data() : {};
   }),
   simpanProfil: (p) => run(() => setDoc(doc(db, 'users', auth.currentUser.uid), {
@@ -197,15 +210,7 @@ window.STS = {
     if (STAF.uid !== u.uid) {
       // Baca peran staf. Saat aplikasi baru dibuka koneksi/token login kadang belum siap: coba ulang,
       // dan bila tetap gagal lempar error TANPA menyimpan hasil, agar akun staf tidak dianggap pelanggan.
-      let s = null, err = null;
-      for (let i = 0; i < 4; i++) {
-        try { s = await getDoc(doc(db, 'staff', u.uid)); err = null; break; } catch (e) {
-          err = e;
-          if (i === 1) { try { await u.getIdToken(true); } catch (e2) { /* abaikan */ } }
-          await new Promise((r) => setTimeout(r, 700 * (i + 1)));
-        }
-      }
-      if (err) throw err;
+      const s = await getDocUlang(doc(db, 'staff', u.uid));
       const role = s.exists() ? (s.data().role || 'staf') : null;
       const kode = s.exists() && Array.isArray(s.data().kode) ? s.data().kode : [];
       STAF = { uid: u.uid, role, kode };

@@ -148,7 +148,11 @@
       setTimeout(function () { if (!location.hash.replace(/^#\/?/, '')) route(); }, 4000);
       return null;
     }) : null;
-    var p = USER && USER.emailVerified ? await profil().catch(function () { return {}; }) : {};
+    var p = USER ? await profil().catch(function () {
+      // profil belum terbaca (koneksi belum siap): muat ulang halaman utama sebentar lagi
+      setTimeout(function () { if (!location.hash.replace(/^#\/?/, '')) route(); }, 4000);
+      return {};
+    }) : {};
     var nama = (p.nama || (USER ? USER.email.split('@')[0] : '')).split(' ')[0];
     function menu(href, ic, warna, label, extra) {
       return '<a class="mi" href="' + href + '"' + (extra || '') + '><span class="mic ' + warna + '">' + IC[ic] + '</span><span class="mil">' + label + '</span></a>';
