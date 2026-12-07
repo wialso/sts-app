@@ -352,6 +352,11 @@ window.STS = {
     const s = await getDoc(doc(db, 'perbaikan', no, 'lampiran', 'penawaran'));
     return s.exists() ? s.data().data : null;
   }),
+  // pemilik: hapus tiket perbaikan beserta lampirannya
+  hapusPerbaikan: (no) => run(async () => {
+    await deleteDoc(doc(db, 'perbaikan', no, 'lampiran', 'penawaran'));
+    await deleteDoc(doc(db, 'perbaikan', no));
+  }),
   semuaPerbaikan: () => run(async () => (await getDocs(collection(db, 'perbaikan'))).docs.map(plain).sort(byNewest)),
   semuaPenawaran: () => run(async () => (await getDocs(collection(db, 'penawaran'))).docs.map(plain).sort(byNewest)),
 

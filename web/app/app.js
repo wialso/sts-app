@@ -153,6 +153,9 @@
     function menu(href, ic, warna, label, extra) {
       return '<a class="mi" href="' + href + '"' + (extra || '') + '><span class="mic ' + warna + '">' + IC[ic] + '</span><span class="mil">' + label + '</span></a>';
     }
+    // menu dengan angka merah (badge), diisi setelah data dimuat
+    function menuB(href, ic, warna, label, extra, bid) { return menu(href, ic, warna, label, extra).replace('</a>', '<em class="badge" id="' + bid + '" hidden></em></a>'); }
+    function badge(bid, n) { var b = $('#' + bid); if (b) { b.textContent = n > 99 ? '99+' : n; b.hidden = !n; } }
     var hero;
     if (!USER) {
       hero = '<section class="hero"><p class="h-sub">Layanan pelanggan</p><h1>STS Surabaya</h1>' +
@@ -165,10 +168,10 @@
     view.innerHTML = hero +
       '<h2 class="grp-t">Layanan</h2><nav class="mgrid">' +
       menu('#/riwayat', 'riw', 'w-blue', 'Riwayat pembelian') +
-      menu('#/perbaikan', 'rep', 'w-orange', 'Perbaikan unit') +
+      menuB('#/perbaikan', 'rep', 'w-orange', 'Perbaikan unit', '', 'bSrv') +
       menu('#/kunjungan', 'kjg', 'w-teal', 'Kunjungan teknisi') +
-      menu('#/penawaran', 'pen', 'w-violet', 'Penawaran harga') +
-      menu('#/request-kunjungan', 'req', 'w-red', 'Minta kunjungan', ' id="tileReq"' + (USER ? ' hidden' : '')) +
+      menuB('#/penawaran', 'pen', 'w-violet', 'Penawaran harga', '', 'bPen') +
+      menuB('#/request-kunjungan', 'req', 'w-red', 'Minta kunjungan', ' id="tileReq"' + (USER ? ' hidden' : ''), 'bReq') +
       '</nav><h2 class="grp-t">Informasi</h2><nav class="mgrid">' +
       menu('simulasi.html', 'sim', 'w-navy', 'Simulasi keypad') +
       menu('#/katalog', 'kat', 'w-green', 'Katalog &amp; manual') +
@@ -191,7 +194,17 @@
         var h = '';
         if (st) {
           if (st === 'pemilik') { var na = await B.jumlahAksesMenunggu(); if (na) h += pill('#/persetujuan', na, 'permintaan ID customer', true); }
-          h += '<a class="pill" href="#/perbaikan">Perbaikan</a><a class="pill" href="#/penawaran">Penawaran</a><a class="pill" href="#/request-kunjungan">Request kunjungan</a>';
+          var sva = await B.semuaPerbaikan(), pqa = await B.semuaPenawaran(), rqa = await B.semuaRequestKunjungan().catch(function () { return []; });
+          var nBaru = sva.filter(function (x) { return x.status === 'Diajukan'; }).length;
+          var nJawab = sva.filter(function (x) { return x.status === 'Penawaran disetujui' || x.status === 'Penawaran ditolak'; }).length;
+          var nPen = pqa.filter(function (x) { return x.status === 'Diajukan'; }).length;
+          var nReq = rqa.filter(function (x) { return x.status === 'Diajukan'; }).length;
+          if (nBaru) h += pill('#/perbaikan', nBaru, 'request perbaikan baru', true);
+          if (nJawab) h += pill('#/perbaikan', nJawab, 'biaya perbaikan dijawab pelanggan', true);
+          if (nPen) h += pill('#/penawaran', nPen, 'penawaran perlu diisi harga', true);
+          if (nReq) h += pill('#/request-kunjungan', nReq, 'request kunjungan baru', true);
+          if (!h) h = '<span class="h-ok">Tidak ada permintaan baru.</span>';
+          badge('bSrv', nBaru + nJawab); badge('bPen', nPen); badge('bReq', nReq);
         } else {
           var sv = (await B.perbaikanSaya()).filter(function (x) { return !SRV_SELESAI[x.status] && x.status !== 'Penawaran ditolak'; });
           var pn = (await B.penawaranSaya()).filter(function (x) { return x.status === 'Penawaran dikirim'; });
@@ -199,6 +212,7 @@
           if (bi) h += pill('#/perbaikan', bi, 'biaya perbaikan perlu disetujui', true);
           if (pn.length) h += pill('#/penawaran', pn.length, 'penawaran harga perlu dijawab', true);
           if (sv.length) h += pill('#/perbaikan', sv.length, 'perbaikan berjalan');
+          badge('bSrv', bi); badge('bPen', pn.length);
           if (!h) h = cs.length ? '<span class="h-ok">Tidak ada perbaikan atau penawaran yang menunggu.</span>' : '<a class="pill" href="#/riwayat">Hubungkan ID Customer</a>';
         }
         box.innerHTML = h;
@@ -692,7 +706,16 @@
           '<label>Catatan untuk pelanggan <small>tampil di riwayat status</small><textarea name="catatan" maxlength="1000"></textarea></label>' +
           '<p class="err" hidden></p><button class="btn" type="submit">Simpan progres</button></form>';
       }
+      if (st === 'pemilik') h += '<h2>Hapus tiket <span class="mut small">(pemilik)</span></h2><div class="card"><p class="mut small" style="margin:0 0 8px">Untuk tiket uji coba atau salah input. Tiket dan gambar penawarannya hilang permanen, juga dari akun pelanggan.</p>' +
+        '<button class="btn red" id="hapusSrv" type="button">Hapus ' + esc(x.no) + '</button></div>';
       view.innerHTML = h;
+      var hs = $('#hapusSrv');
+      if (hs) hs.onclick = async function () {
+        if (!(await tanya('Hapus tiket ' + x.no + ' (' + x.tipe + ', ' + x.serial + ')?\nData dihapus permanen dan tidak bisa dikembalikan.', 'Hapus'))) return;
+        hs.disabled = true;
+        try { await B.hapusPerbaikan(x.no); toast(x.no + ' dihapus.'); location.replace('#/perbaikan'); }
+        catch (er) { hs.disabled = false; toast(er.message); }
+      };
       var z = $('#zoom');
       if (z) z.onclick = function (e) { e.preventDefault(); var o = document.createElement('div'); o.className = 'zoom'; o.innerHTML = '<img src="' + gambar + '" alt="">'; o.onclick = function () { o.remove(); }; document.body.appendChild(o); };
       async function jawab(s) {

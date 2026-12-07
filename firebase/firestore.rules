@@ -119,7 +119,7 @@ service cloud.firestore {
             && changed().hasOnly(['status', 'diubah', 'dijawab', 'riwayat'])
             && request.resource.data.riwayat is list
             && request.resource.data.riwayat.size() == resource.data.get('riwayat', []).size() + 1);
-      allow delete: if isOwner();
+      allow delete: if isAdmin(); // hanya pemilik
 
       // Lampiran gambar penawaran biaya perbaikan (data URL JPEG/PNG, < 1 MB). Ditulis staf.
       match /lampiran/{lid} {

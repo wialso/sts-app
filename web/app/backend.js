@@ -128,6 +128,11 @@
       d.penawaran.forEach(function (x) { if (x.id === id) { x.status = status; x.dijawab = Date.now(); x.diubah = Date.now(); } });
       save(); return wait();
     },
+    hapusPerbaikan: function (no) {
+      var d = load(); d.perbaikan = d.perbaikan.filter(function (x) { return x.no !== no; });
+      if (d.lampiran) delete d.lampiran[no];
+      save(); return wait();
+    },
     hapusPenawaran: function (id) {
       var d = load(); d.penawaran = d.penawaran.filter(function (x) { return x.id !== id; }); save(); return wait();
     },
