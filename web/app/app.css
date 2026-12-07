@@ -180,3 +180,8 @@ a{color:var(--blue)}
 .badge{background:var(--brand)}
 @media (min-width:600px){.mgrid{grid-template-columns:repeat(5,1fr)}.hero{padding:26px 26px 22px}}
 @media (prefers-reduced-motion:no-preference){.mic{transition:transform .12s}.mi:active .mic{transform:scale(.94)}}
+
+/* katalog: kategori sebagai accordion */
+details.cust>summary .gk{font-weight:700;font-size:15.5px}
+.acts{display:flex;gap:8px;margin:0 0 10px}
+.acts .btn.sm{margin-top:0}

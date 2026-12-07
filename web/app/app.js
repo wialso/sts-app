@@ -931,18 +931,21 @@
       xs.forEach(function (k) { var g = k.kategori || 'Lainnya'; if (!grup[g]) { grup[g] = []; urut.push(g); } grup[g].push(k); });
       var h = '<h1>Katalog &amp; user manual</h1>';
       if (!xs.length) h += '<p class="empty">Belum ada dokumen.</p>';
-      else h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Judul, seri, atau jenis dokumen"></label><p class="mut small" id="qn" hidden></p>';
+      else h += '<label class="cari">Cari<input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Judul, seri, atau jenis dokumen"></label><p class="mut small" id="qn" hidden></p>' +
+        (urut.length > 1 ? '<div class="acts"><button class="btn sec sm" type="button" id="buka">Buka semua</button><button class="btn sec sm" type="button" id="tutup">Tutup semua</button></div>' : '');
       urut.forEach(function (g) {
-        h += '<section class="grp"><h2>' + esc(g) + '</h2>' + grup[g].map(function (k) {
+        h += '<details class="cust grp"' + (urut.length === 1 ? ' open' : '') + '><summary><span class="gk">' + esc(g) + '</span> <span class="mut small">' + grup[g].length + ' dokumen</span></summary><div class="cb">' + grup[g].map(function (k) {
           var link = aman(k.link), img = aman(k.gambar);
           return '<div class="card doc" data-q="' + esc([k.judul, k.jenis, k.kategori, k.deskripsi].join(' ').toLowerCase()) + '">' +
             (img ? '<img class="thumb" src="' + esc(img) + '" alt="" loading="lazy">' : '') +
             '<div class="dtx"><div class="hd"><h3>' + esc(k.judul) + '</h3>' + (k.jenis ? chip('', k.jenis) : '') + '</div>' +
             (k.deskripsi ? '<p class="mut small" style="margin:2px 0 0">' + esc(k.deskripsi) + '</p>' : '') +
             (link ? '<a class="btn sec sm" href="' + esc(link) + '" target="_blank" rel="noopener">Buka dokumen</a>' : '') + '</div></div>';
-        }).join('') + '</section>';
+        }).join('') + '</div></details>';
       });
       view.innerHTML = h;
+      var semua = function (buka) { $$('.grp').forEach(function (g) { g.open = buka; }); };
+      if ($('#buka')) { $('#buka').onclick = function () { semua(true); }; $('#tutup').onclick = function () { semua(false); }; }
       var q = $('#q');
       if (q) q.oninput = function () {
         var t = q.value.trim().toLowerCase(), n = 0;
@@ -950,6 +953,8 @@
           var any = false;
           $$('.doc', g).forEach(function (c) { var hit = !t || c.getAttribute('data-q').indexOf(t) >= 0; c.hidden = !hit; if (hit) { any = true; n++; } });
           g.hidden = !any;
+          // saat mencari, kategori yang berisi hasil dibuka; saat kotak cari dikosongkan, kembali tertutup
+          if (t) g.open = any; else if (urut.length > 1) g.open = false;
         });
         var qn = $('#qn'); qn.hidden = !t; qn.textContent = n ? n + ' dokumen ditemukan.' : 'Tidak ada yang cocok dengan "' + q.value.trim() + '".';
       };
